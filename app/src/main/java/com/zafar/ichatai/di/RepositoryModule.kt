@@ -1,13 +1,15 @@
 package com.zafar.ichatai.di
 
-import com.zafar.ichatai.data.local.dao.ChatDao
-import com.zafar.ichatai.data.local.dao.CheckInDao
+import android.content.Context
+import com.zafar.ichatai.data.local.AppDatabase
 import com.zafar.ichatai.data.local.dao.CreditDao
 import com.zafar.ichatai.data.local.dao.PromptDao
 import com.zafar.ichatai.data.repository.ChatRepository
 import com.zafar.ichatai.data.repository.CreditRepository
 import com.zafar.ichatai.data.repository.HelpRepository
+import com.zafar.ichatai.data.repository.MemoryRepository
 import com.zafar.ichatai.data.repository.PromptRepository
+import com.zafar.ichatai.data.repository.UsageRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,25 +23,25 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideHelpRepository(@ApplicationContext context: android.content.Context): HelpRepository {
-        return HelpRepository(context)
-    }
+    fun provideHelpRepository(@ApplicationContext context: Context): HelpRepository = HelpRepository(context)
 
     @Provides
     @Singleton
-    fun provideChatRepository(chatDao: ChatDao): ChatRepository {
-        return ChatRepository(chatDao)
-    }
+    fun provideChatRepository(database: AppDatabase): ChatRepository = ChatRepository(database)
 
     @Provides
     @Singleton
-    fun provideCreditRepository(creditDao: CreditDao): CreditRepository {
-        return CreditRepository(creditDao)
-    }
+    fun provideMemoryRepository(database: AppDatabase): MemoryRepository = MemoryRepository(database.memoryDao())
 
     @Provides
     @Singleton
-    fun providePromptRepository(promptDao: PromptDao): PromptRepository {
-        return PromptRepository(promptDao)
-    }
+    fun provideUsageRepository(database: AppDatabase): UsageRepository = UsageRepository(database.usageDao())
+
+    @Provides
+    @Singleton
+    fun provideCreditRepository(creditDao: CreditDao): CreditRepository = CreditRepository(creditDao)
+
+    @Provides
+    @Singleton
+    fun providePromptRepository(promptDao: PromptDao): PromptRepository = PromptRepository(promptDao)
 }

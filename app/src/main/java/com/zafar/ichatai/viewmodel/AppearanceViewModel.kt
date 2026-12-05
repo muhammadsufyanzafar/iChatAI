@@ -17,12 +17,12 @@ class AppearanceViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _themeMode = MutableStateFlow(
-        ThemeMode.valueOf(userPreferences.getThemeMode())
+        runCatching { ThemeMode.valueOf(userPreferences.getThemeMode()) }.getOrDefault(ThemeMode.SYSTEM)
     )
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _accentColor = MutableStateFlow(
-        AccentColor.valueOf(userPreferences.getAccentColor())
+        runCatching { AccentColor.valueOf(userPreferences.getAccentColor()) }.getOrDefault(AccentColor.PURPLE)
     )
     val accentColor: StateFlow<AccentColor> = _accentColor.asStateFlow()
 

@@ -18,6 +18,7 @@ class RemoteConfigManager @Inject constructor() {
         val interval = if (com.zafar.ichatai.BuildConfig.DEBUG) 0L else 3600L
         val configSettings = FirebaseRemoteConfigSettings.Builder()
             .setMinimumFetchIntervalInSeconds(interval)
+            .setFetchTimeoutInSeconds(FETCH_TIMEOUT_SECONDS)
             .build()
         remoteConfig.setConfigSettingsAsync(configSettings)
     }
@@ -32,6 +33,13 @@ class RemoteConfigManager @Inject constructor() {
             false
         }
     }
+
+    /**
+     * True when the most recent fetch reached the server (or was served from the fetch cache inside the minimum
+     * interval). `fetchAndActivate()` returning false only means nothing new was activated, so it can't be used.
+     */
+    fun lastFetchSucceeded(): Boolean =
+        remoteConfig.info.lastFetchStatus == FirebaseRemoteConfig.LAST_FETCH_STATUS_SUCCESS
 
     fun getAIModels(): List<AIModel> {
         val json = remoteConfig.getString("ai_models")
@@ -53,5 +61,10 @@ class RemoteConfigManager @Inject constructor() {
             )
             emptyList()
         }
+    }
+
+    private companion object {
+        /** Firebase's default is 60 s; startup waits for this fetch, so fail fast and keep the cached values. */
+        const val FETCH_TIMEOUT_SECONDS = 10L
     }
 }

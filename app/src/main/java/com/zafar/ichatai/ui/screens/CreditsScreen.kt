@@ -1,41 +1,36 @@
 package com.zafar.ichatai.ui.screens
 
+import android.text.format.DateUtils
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Toll
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,24 +38,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
 import com.zafar.ichatai.data.local.entity.CreditTransactionEntity
-import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.EmptyState
+import com.zafar.ichatai.ui.components.GroupDivider
+import com.zafar.ichatai.ui.components.IconContainer
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.SettingsGroup
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
+import com.zafar.ichatai.ui.theme.Motion
+import com.zafar.ichatai.ui.theme.Spacing
 import com.zafar.ichatai.viewmodel.CreditsViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreditsScreen(
     onBackClick: () -> Unit = {},
@@ -69,159 +67,102 @@ fun CreditsScreen(
 ) {
     val totalCredits by viewModel.totalCredits.collectAsState()
     val transactions by viewModel.allTransactions.collectAsState()
-    val context = LocalContext.current
-    val activity = context as? android.app.Activity
+    val activity = LocalContext.current as? android.app.Activity
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.credits_title), fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onBackground
-                    )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
-            ) {
-                item {
-                    AvailableCreditsCard(totalCredits)
-                }
-
-                item {
-                    BoostCreditsCard(
-                        onCheckInClick = onNavigateToCheckIn,
-                        onWatchAdClick = {
-                            activity?.let { viewModel.showRewardedAd(it) }
-                        }
-                    )
-                }
-
-                item {
-                    Text(
-                        text = stringResource(R.string.credit_history),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-
-                items(transactions) { transaction ->
-                    HistoryItem(transaction)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AvailableCreditsCard(credits: Int) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp)
+    AppScaffold(title = stringResource(R.string.credits_title), onBack = onBackClick) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+            // No list spacing: history rows join into one group, other blocks pad themselves.
+            item(key = "balance") { AvailableCreditsCard(totalCredits, Modifier.readableWidth().animateEnter(0)) }
+
+            item(key = "boost") {
+                Column(Modifier.readableWidth().padding(top = Spacing.md).animateEnter(1)) {
+                    SectionHeader(stringResource(R.string.boost_your_credits))
+                    SettingsGroup {
+                        BoostItem(
+                            icon = Icons.Outlined.CalendarMonth,
+                            title = stringResource(R.string.daily_checkin),
+                            buttonText = stringResource(R.string.check_in),
+                            onClick = onNavigateToCheckIn
                         )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CreditCard,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
+                        GroupDivider()
+                        BoostItem(
+                            icon = Icons.Outlined.PlayCircle,
+                            title = stringResource(R.string.watch_short_ad),
+                            subtitle = stringResource(R.string.watch_ad_reward),
+                            buttonText = stringResource(R.string.credits_watch),
+                            onClick = { activity?.let(viewModel::showRewardedAd) }
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "$credits",
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Text(
-                text = stringResource(R.string.available_credits),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            LinearProgressIndicator(
-                progress = { (credits / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-            )
+            item(key = "historyHeader") {
+                SectionHeader(stringResource(R.string.credit_history), Modifier.readableWidth().padding(top = Spacing.md))
+            }
+            if (transactions.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(
+                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                        title = stringResource(R.string.credits_history_empty),
+                        modifier = Modifier.readableWidth()
+                    )
+                }
+            } else {
+                itemsIndexed(transactions, key = { _, t -> t.id }) { index, transaction ->
+                    val first = index == 0
+                    val last = index == transactions.lastIndex
+                    val shape = when {
+                        first && last -> MaterialTheme.shapes.large
+                        first -> MaterialTheme.shapes.large.copy(bottomStart = CornerZero, bottomEnd = CornerZero)
+                        last -> MaterialTheme.shapes.large.copy(topStart = CornerZero, topEnd = CornerZero)
+                        else -> MaterialTheme.shapes.extraSmall.copy(all = CornerZero)
+                    }
+                    Surface(
+                        shape = shape,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.readableWidth()
+                    ) {
+                        Column {
+                            if (!first) GroupDivider()
+                            HistoryItem(transaction)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+private val CornerZero = androidx.compose.foundation.shape.CornerSize(0.dp)
+
 @Composable
-fun BoostCreditsCard(onCheckInClick: () -> Unit, onWatchAdClick: () -> Unit) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth()
-    ) {
+fun AvailableCreditsCard(credits: Int, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val shown by animateIntAsState(credits, tween(Motion.EXTRA_LONG, easing = Motion.EmphasizedDecelerate), label = "credits")
+    val progress by animateFloatAsState((credits / 100f).coerceIn(0f, 1f), tween(Motion.EXTRA_LONG), label = "creditsProgress")
+    val label = stringResource(R.string.available_credits)
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = modifier) {
         Column(
-            modifier = Modifier.padding(24.dp)
+            Modifier
+                .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.10f), colors.surfaceContainer)))
+                .padding(Spacing.xl)
+                .semantics(mergeDescendants = true) {}
         ) {
-            Text(
-                text = stringResource(R.string.boost_your_credits),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            BoostItem(
-                icon = Icons.Default.CalendarMonth,
-                title = stringResource(R.string.daily_checkin),
-                buttonText = stringResource(R.string.check_in),
-                onClick = onCheckInClick
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 16.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)
-            )
-
-            BoostItem(
-                icon = Icons.Default.PlayCircle,
-                title = stringResource(R.string.watch_short_ad),
-                subtitle = stringResource(R.string.watch_ad_reward),
-                buttonText = stringResource(R.string.watch_short_ad),
-                onClick = onWatchAdClick,
-                buttonColor = MaterialTheme.colorScheme.primary
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconContainer(Icons.Outlined.Toll, size = 44)
+                Spacer(Modifier.width(Spacing.md))
+                Text(label, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            Text("$shown", style = MaterialTheme.typography.displayMedium, color = colors.onSurface)
+            Spacer(Modifier.height(Spacing.lg))
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                trackColor = colors.surfaceContainerHighest
             )
         }
     }
@@ -233,105 +174,68 @@ fun BoostItem(
     title: String,
     subtitle: String? = null,
     buttonText: String,
-    onClick: () -> Unit,
-    buttonColor: Color = Color.Transparent
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp)
-        )
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        IconContainer(icon)
+        Spacer(Modifier.width(Spacing.lg))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-
-        Button(
-            onClick = onClick,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (buttonColor == Color.Transparent)
-                    MaterialTheme.colorScheme.surfaceVariant else buttonColor,
-                contentColor = if (buttonColor == Color.Transparent)
-                    MaterialTheme.colorScheme.onSurface else Color.White
-            ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Text(text = buttonText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
+        Spacer(Modifier.width(Spacing.sm))
+        FilledTonalButton(onClick = onClick) { Text(buttonText) }
     }
 }
 
 @Composable
 fun HistoryItem(transaction: CreditTransactionEntity) {
-    val dateFormat = SimpleDateFormat("MMM dd", Locale.getDefault())
-    val dateString = dateFormat.format(Date(transaction.timestamp))
-
+    val context = LocalContext.current
+    val dateString = DateUtils.formatDateTime(
+        context,
+        transaction.timestamp,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME
+    )
+    val isCheckIn = transaction.type.startsWith("Daily Check In")
     val localizedType = when {
-        transaction.type.startsWith("Daily Check In") -> {
-            val day = transaction.type.filter { it.isDigit() }.toIntOrNull() ?: 0
-            stringResource(R.string.daily_checkin_day, day)
-        }
+        isCheckIn -> stringResource(R.string.daily_checkin_day, transaction.type.filter { it.isDigit() }.toIntOrNull() ?: 0)
         transaction.type == "Ad Watched" -> stringResource(R.string.ad_watched)
         else -> transaction.type
     }
-
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (transaction.type.contains("Check", true))
-                    Icons.Default.AccessTime else Icons.Default.PlayArrow,
+                if (isCheckIn) Icons.Outlined.EventAvailable else Icons.Outlined.PlayCircle,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.onSecondaryContainer,
                 modifier = Modifier.size(20.dp)
             )
         }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "$localizedType - $dateString",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        Spacer(Modifier.width(Spacing.lg))
+        Column(Modifier.weight(1f)) {
+            Text(localizedType, style = MaterialTheme.typography.bodyLarge)
+            Text(dateString, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-
+        val positive = transaction.amount >= 0
         Text(
-            text = "+${transaction.amount}",
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF10B981)
+            text = if (positive) "+${transaction.amount}" else "${transaction.amount}",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (positive) colors.primary else colors.error
         )
     }
 }

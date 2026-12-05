@@ -12,7 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import com.zafar.ichatai.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +39,8 @@ import com.zafar.ichatai.ui.screens.FavoriteChatScreen
 import com.zafar.ichatai.ui.screens.HelpAndFaqScreen
 import com.zafar.ichatai.ui.screens.LanguageScreen
 import com.zafar.ichatai.ui.screens.MainScreen
+import com.zafar.ichatai.ui.screens.MemoryScreen
+import com.zafar.ichatai.ui.screens.UsageScreen
 import com.zafar.ichatai.ui.screens.NotificationSettingsScreen
 import com.zafar.ichatai.ui.screens.QuietHoursScreen
 import com.zafar.ichatai.ui.screens.SavedPromptsScreen
@@ -55,6 +59,7 @@ import com.zafar.ichatai.ui.theme.ThemeMode
 import com.zafar.ichatai.ui.theme.AccentColor
 import com.zafar.ichatai.utils.NavigationTracker
 import com.zafar.ichatai.viewmodel.ChatViewModel
+import com.zafar.ichatai.viewmodel.ConversationListViewModel
 import com.zafar.ichatai.viewmodel.CloudSyncViewModel
 import com.zafar.ichatai.viewmodel.UserViewModel
 import com.zafar.ichatai.viewmodel.AppearanceViewModel
@@ -129,29 +134,22 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
     NavHost(
         navController = navController,
         startDestination = "splash",
+        // M3 shared-axis (X) transition: short slide + fade-through, emphasized easing.
         enterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(400)
-            ) + fadeIn(animationSpec = tween(400))
+            slideInHorizontally(tween(Motion.LONG, easing = Motion.EmphasizedDecelerate)) { it / 10 } +
+                fadeIn(tween(Motion.MEDIUM, delayMillis = 60, easing = Motion.Standard))
         },
         exitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = tween(400)
-            ) + fadeOut(animationSpec = tween(400))
+            slideOutHorizontally(tween(Motion.LONG, easing = Motion.EmphasizedAccelerate)) { -it / 10 } +
+                fadeOut(tween(Motion.SHORT - 60, easing = Motion.Standard))
         },
         popEnterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(400)
-            ) + fadeIn(animationSpec = tween(400))
+            slideInHorizontally(tween(Motion.LONG, easing = Motion.EmphasizedDecelerate)) { -it / 10 } +
+                fadeIn(tween(Motion.MEDIUM, delayMillis = 60, easing = Motion.Standard))
         },
         popExitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = tween(400)
-            ) + fadeOut(animationSpec = tween(400))
+            slideOutHorizontally(tween(Motion.LONG, easing = Motion.EmphasizedAccelerate)) { it / 10 } +
+                fadeOut(tween(Motion.SHORT - 60, easing = Motion.Standard))
         }
     ) {
         composable("splash") {
@@ -170,6 +168,15 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 },
                 onNavigateToFavorites = {
                     navController.navigate("favorites")
+                },
+                onNavigateToArchived = {
+                    navController.navigate("archived")
+                },
+                onNavigateToMemory = {
+                    navController.navigate("memory")
+                },
+                onNavigateToUsage = {
+                    navController.navigate("usage")
                 },
                 onNavigateToPrompts = {
                     navController.navigate("prompts")
@@ -196,7 +203,7 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
         }
         composable("history") {
             ChatHistoryScreen(
-                viewModel = chatViewModel,
+                viewModel = hiltViewModel<ConversationListViewModel>(),
                 onBackClick = { navController.popBackStack() },
                 onChatClick = { sessionId ->
                     chatViewModel.loadChat(sessionId)
@@ -204,9 +211,26 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 }
             )
         }
+        composable("archived") {
+            ChatHistoryScreen(
+                viewModel = hiltViewModel<ConversationListViewModel>(),
+                archived = true,
+                onBackClick = { navController.popBackStack() },
+                onChatClick = { sessionId ->
+                    chatViewModel.loadChat(sessionId)
+                    navController.popBackStack()
+                }
+            )
+        }
+        composable("memory") {
+            MemoryScreen(onBackClick = { navController.popBackStack() })
+        }
+        composable("usage") {
+            UsageScreen(onBackClick = { navController.popBackStack() })
+        }
         composable("favorites") {
             FavoriteChatScreen(
-                viewModel = chatViewModel,
+                viewModel = hiltViewModel<ConversationListViewModel>(),
                 onBackClick = { navController.popBackStack() },
                 onChatClick = { sessionId ->
                     chatViewModel.loadChat(sessionId)
@@ -257,7 +281,10 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 onNavigateToTerms = { navController.navigate("terms_privacy") },
                 onNavigateToAbout = { navController.navigate("about") },
                 onNavigateToContact = { navController.navigate("contact_us") },
-                onNavigateToFeedback = {navController.navigate("send_feedback")}
+                onNavigateToFeedback = { navController.navigate("send_feedback") },
+                onNavigateToMemory = { navController.navigate("memory") },
+                onNavigateToUsage = { navController.navigate("usage") },
+                onNavigateToArchived = { navController.navigate("archived") }
             )
         }
         composable("contact_us") {
@@ -282,8 +309,11 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 onBackClick = { navController.popBackStack() },
                 onNavigateToTerms = { navController.navigate("terms_privacy") },
                 onNavigateToPrivacy = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ichatai-website.vercel.app/privacy"))
-                    context.startActivity(intent)
+                    com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+                        context = context,
+                        url = "https://ichatai-website.vercel.app/privacy",
+                        fallbackErrorMessage = context.getString(R.string.unable_open_link)
+                    )
                 }
             )
         }

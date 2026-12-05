@@ -2,36 +2,95 @@ package com.zafar.ichatai.viewmodel
 
 import android.app.Application
 import android.content.Intent
-import androidx.activity.result.ActivityResultLauncher
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.*
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
+import com.google.api.services.drive.DriveScopes
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.api.services.drive.DriveScopes
 import com.zafar.ichatai.R
+import com.zafar.ichatai.data.backup.RestoreStats
 import com.zafar.ichatai.data.local.UserPreferences
+import com.zafar.ichatai.data.repository.BackupConflictException
+import com.zafar.ichatai.data.repository.BackupMode
+import com.zafar.ichatai.data.repository.CloudBackupInfo
+import com.zafar.ichatai.data.repository.CloudStage
 import com.zafar.ichatai.data.repository.CloudSyncRepository
 import com.zafar.ichatai.service.SyncWorker
 import com.zafar.ichatai.utils.NotificationHelper
 import com.zafar.ichatai.utils.VibrationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
+enum class CloudOperation { BACKUP, RESTORE, DELETE }
+
+enum class CloudFailure { NETWORK, PERMISSION, NO_BACKUP, INTEGRITY, OTHER }
+
+/** A newer backup from another device is waiting for the user's decision. */
+data class BackupConflict(val deviceInfo: String, val backedUpAt: Long)
+
+data class CloudSyncUiState(
+    val accountName: String? = null,
+    val accountEmail: String? = null,
+    val accountPhotoUrl: String? = null,
+    val isDriveAuthorized: Boolean = false,
+    val operation: CloudOperation? = null,
+    val stage: CloudStage? = null,
+    val backupInfo: CloudBackupInfo? = null,
+    val isLoadingInfo: Boolean = false,
+    val infoUnavailable: Boolean = false,
+    val lastSyncTime: Long = 0L,
+    val isAutoSyncEnabled: Boolean = false,
+    val isSyncOverWifiOnly: Boolean = true,
+    val syncIntervalHours: Int = 24,
+    val isSyncHistoryEnabled: Boolean = true,
+    val isSyncSettingsEnabled: Boolean = true,
+    val isSyncPromptsEnabled: Boolean = true,
+    val conflict: BackupConflict? = null,
+    val errorLog: String = ""
+) {
+    val isSignedIn: Boolean get() = accountEmail != null
+    val isBusy: Boolean get() = operation != null
+    val nothingSelected: Boolean get() = !isSyncHistoryEnabled && !isSyncSettingsEnabled && !isSyncPromptsEnabled
+}
+
+sealed interface CloudEvent {
+    data object BackupDone : CloudEvent
+    data class RestoreDone(val stats: RestoreStats) : CloudEvent
+    data object Deleted : CloudEvent
+    data class Failed(val operation: CloudOperation?, val reason: CloudFailure) : CloudEvent
+    data class SignInFailed(val statusCode: Int) : CloudEvent
+    /** Google needs the user to (re)grant Drive access: launch this intent, then retry. */
+    data class NeedsConsent(val intent: Intent) : CloudEvent
+    data object SignedOut : CloudEvent
+}
+
+/**
+ * Google Drive backup (app-private appDataFolder). Every operation is explicit and reports progress;
+ * automatic backups run in [SyncWorker] and never overwrite another device's newer backup.
+ */
 @HiltViewModel
 class CloudSyncViewModel @Inject constructor(
     application: Application,
@@ -43,10 +102,15 @@ class CloudSyncViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CloudSyncUiState())
     val uiState: StateFlow<CloudSyncUiState> = _uiState.asStateFlow()
 
-    private var syncJob: Job? = null
+    private val _events = Channel<CloudEvent>(Channel.BUFFERED)
+    val events: Flow<CloudEvent> = _events.receiveAsFlow()
+
+    private var account: GoogleSignInAccount? = null
+    private var operationJob: Job? = null
 
     private val driveScope = Scope(DriveScopes.DRIVE_APPDATA)
 
+    // Sign-in requests only the hidden app-data folder: the app cannot see the user's other Drive files.
     private val googleSignInOptions = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
         .requestIdToken(application.getString(R.string.default_web_client_id))
         .requestEmail()
@@ -58,298 +122,247 @@ class CloudSyncViewModel @Inject constructor(
     private val firebaseAuth = FirebaseAuth.getInstance()
 
     init {
-        checkLastAccount()
         loadPreferences()
-        refreshMetadata()
+        setAccount(GoogleSignIn.getLastSignedInAccount(application))
+        refreshBackupInfo()
     }
 
-    private fun checkLastAccount() {
-        val account = GoogleSignIn.getLastSignedInAccount(getApplication())
-        if (account != null && GoogleSignIn.hasPermissions(account, driveScope)) {
-            _uiState.value = _uiState.value.copy(
-                googleAccount = account,
-                isDriveAuthorized = true
-            )
-        } else {
-            _uiState.value = _uiState.value.copy(
-                googleAccount = account,
-                isDriveAuthorized = false
-            )
-        }
-    }
+    // ------------------------------------------------------------------ account
 
-    fun refreshMetadata() {
-        val account = _uiState.value.googleAccount ?: return
-        if (!_uiState.value.isDriveAuthorized) return
+    fun getSignInIntent(): Intent = googleSignInClient.signInIntent
 
-        viewModelScope.launch {
-            repository.getBackupMetadata(account).onSuccess { (size, time) ->
-                _uiState.update { it.copy(
-                    backupSize = formatFileSize(size),
-                    lastSyncTime = if (time > 0) time else it.lastSyncTime,
-                    syncStatus = "Synced"
-                ) }
-            }.onFailure {
-                _uiState.update { it.copy(syncStatus = "Not Synced") }
-            }
-        }
-    }
-
-    private fun formatFileSize(size: Long): String {
-        if (size <= 0) return "0 KB"
-        val units = arrayOf("B", "KB", "MB", "GB", "TB")
-        val digitGroups = (Math.log10(size.toDouble()) / Math.log10(1024.0)).toInt()
-        return java.text.DecimalFormat("#,##0.#").format(size / Math.pow(1024.0, digitGroups.toDouble())) + " " + units[digitGroups]
-    }
-
-    private fun loadPreferences() {
-        _uiState.value = _uiState.value.copy(
-            isAutoSyncEnabled = userPreferences.isCloudSyncEnabled(),
-            isSyncOverWifiOnly = userPreferences.isSyncOverWifiOnly(),
-            lastSyncTime = userPreferences.getLastSyncTime(),
-            isSyncHistoryEnabled = userPreferences.isSyncHistoryEnabled(),
-            isSyncImagesEnabled = userPreferences.isSyncImagesEnabled(),
-            isSyncSettingsEnabled = userPreferences.isSyncSettingsEnabled(),
-            isSyncPromptsEnabled = userPreferences.isSyncPromptsEnabled(),
-            errorLog = userPreferences.getSyncErrorLog()
-        )
-    }
-
-    fun getSignInIntent() = googleSignInClient.signInIntent
-
-    fun handleSignInResult(account: GoogleSignInAccount?, exception: ApiException? = null) {
-        if (account != null) {
-            // Firebase Auth Integration
-            val idToken = account.idToken
-            if (idToken != null) {
-                val credential = GoogleAuthProvider.getCredential(idToken, null)
-                firebaseAuth.signInWithCredential(credential).addOnCompleteListener { task ->
-                    if (!task.isSuccessful) {
-                        recordAuthError("Firebase Auth failed: ${task.exception?.message}")
-                    }
-                }
-            }
-
-            val hasDrivePermission = GoogleSignIn.hasPermissions(account, driveScope)
-            _uiState.update { it.copy(
-                googleAccount = account,
-                isDriveAuthorized = hasDrivePermission
-            ) }
-
-            if (hasDrivePermission) {
-                refreshMetadata()
-                if (_uiState.value.isAutoSyncEnabled) {
-                    scheduleSync()
-                }
-            }
-        } else {
+    fun handleSignInResult(signedIn: GoogleSignInAccount?, exception: ApiException? = null) {
+        if (signedIn == null) {
             val statusCode = exception?.statusCode ?: -1
-            val statusName = GoogleSignInStatusCodes.getStatusCodeString(statusCode)
-            val statusMessage = exception?.status?.statusMessage ?: "No detailed message"
-            
-            val diagnostic = buildString {
-                append("Sign-in failed (Code $statusCode: $statusName)\n")
-                append("Reason: $statusMessage\n")
-                append("Client ID used: ${getApplication<Application>().getString(R.string.default_web_client_id)}\n")
-                append("Package: ${getApplication<Application>().packageName}\n")
+            if (statusCode != GoogleSignInStatusCodes.SIGN_IN_CANCELLED) {
+                recordError(
+                    "Sign-in failed (code $statusCode: ${GoogleSignInStatusCodes.getStatusCodeString(statusCode)}) " +
+                        exception?.status?.statusMessage.orEmpty()
+                )
+                _events.trySend(CloudEvent.SignInFailed(statusCode))
             }
+            return
+        }
+        signedIn.idToken?.let { token ->
+            firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                .addOnCompleteListener { task ->
+                    if (!task.isSuccessful) recordError("Firebase Auth failed: ${task.exception?.message}")
+                }
+        }
+        setAccount(signedIn)
+        vibrationHelper.vibrateSuccess()
+        if (_uiState.value.isDriveAuthorized) {
+            refreshBackupInfo()
+            if (_uiState.value.isAutoSyncEnabled) scheduleSync()
+        }
+    }
 
-            recordAuthError(diagnostic)
-            _uiState.update { it.copy(googleAccount = null, isDriveAuthorized = false) }
+    private fun setAccount(signedIn: GoogleSignInAccount?) {
+        account = signedIn
+        _uiState.update {
+            it.copy(
+                accountName = signedIn?.displayName,
+                accountEmail = signedIn?.email,
+                accountPhotoUrl = signedIn?.photoUrl?.toString(),
+                isDriveAuthorized = signedIn != null && GoogleSignIn.hasPermissions(signedIn, driveScope)
+            )
         }
     }
 
     fun signOut() {
+        operationJob?.cancel()
+        googleSignInClient.signOut()
+        firebaseAuth.signOut()
+        workManager.cancelUniqueWork(WORK_NAME)
+        setAccount(null)
+        _uiState.update { it.copy(backupInfo = null, infoUnavailable = false, operation = null, stage = null) }
+        _events.trySend(CloudEvent.SignedOut)
+    }
+
+    // ------------------------------------------------------------------ backup info
+
+    fun refreshBackupInfo() {
+        val current = account ?: return
+        if (!_uiState.value.isDriveAuthorized) return
         viewModelScope.launch {
-            googleSignInClient.signOut()
-            firebaseAuth.signOut()
-            _uiState.update { it.copy(
-                googleAccount = null,
-                isDriveAuthorized = false,
-                backupSize = "0 KB",
-                syncStatus = "Not Synced"
-            ) }
-            workManager.cancelUniqueWork("cloud_sync_work")
+            _uiState.update { it.copy(isLoadingInfo = true) }
+            repository.getBackupInfo(current)
+                .onSuccess { info -> _uiState.update { it.copy(backupInfo = info, infoUnavailable = false) } }
+                .onFailure { _uiState.update { it.copy(infoUnavailable = true) } }
+            _uiState.update { it.copy(isLoadingInfo = false, lastSyncTime = userPreferences.getLastSyncTime()) }
         }
     }
 
-    private fun recordAuthError(message: String) {
-        userPreferences.appendSyncError(message)
-        _uiState.update { it.copy(errorLog = userPreferences.getSyncErrorLog()) }
+    // ------------------------------------------------------------------ operations
+
+    fun backupNow(mode: BackupMode = BackupMode.SAFE) {
+        val current = requireAccount(CloudOperation.BACKUP) ?: return
+        runOperation(CloudOperation.BACKUP) {
+            repository.backupToCloud(current, mode, ::onStage)
+                .onSuccess {
+                    vibrationHelper.vibrateSuccess()
+                    _events.trySend(CloudEvent.BackupDone)
+                }
+                .onFailure { error ->
+                    if (error is BackupConflictException) {
+                        _uiState.update { it.copy(conflict = BackupConflict(error.deviceInfo, error.backedUpAt)) }
+                    } else {
+                        fail(CloudOperation.BACKUP, error)
+                    }
+                }
+        }
+    }
+
+    /** Resolves a conflict: [merge] = combine both devices' data first; otherwise replace the cloud copy. */
+    fun resolveConflict(merge: Boolean) {
+        _uiState.update { it.copy(conflict = null) }
+        backupNow(if (merge) BackupMode.MERGE_FIRST else BackupMode.OVERWRITE)
+    }
+
+    fun dismissConflict() = _uiState.update { it.copy(conflict = null) }
+
+    fun restore() {
+        val current = requireAccount(CloudOperation.RESTORE) ?: return
+        runOperation(CloudOperation.RESTORE) {
+            repository.restoreFromCloud(current, ::onStage)
+                .onSuccess { stats ->
+                    vibrationHelper.vibrateSuccess()
+                    loadPreferences() // restored settings may change toggles shown here
+                    if (_uiState.value.isAutoSyncEnabled) scheduleSync()
+                    _events.trySend(CloudEvent.RestoreDone(stats))
+                }
+                .onFailure { fail(CloudOperation.RESTORE, it) }
+        }
+    }
+
+    fun deleteCloudBackup() {
+        val current = requireAccount(CloudOperation.DELETE) ?: return
+        runOperation(CloudOperation.DELETE) {
+            repository.deleteAllCloudData(current)
+                .onSuccess {
+                    vibrationHelper.vibrateSuccess()
+                    _events.trySend(CloudEvent.Deleted)
+                }
+                .onFailure { fail(CloudOperation.DELETE, it) }
+        }
+    }
+
+    private fun runOperation(operation: CloudOperation, block: suspend () -> Unit) {
+        if (_uiState.value.isBusy) return
+        operationJob = viewModelScope.launch {
+            vibrationHelper.vibrateClick()
+            _uiState.update { it.copy(operation = operation, stage = null) }
+            try {
+                block()
+            } finally {
+                _uiState.update {
+                    it.copy(
+                        operation = null,
+                        stage = null,
+                        lastSyncTime = userPreferences.getLastSyncTime(),
+                        errorLog = userPreferences.getSyncErrorLog()
+                    )
+                }
+                refreshBackupInfo()
+            }
+        }
+    }
+
+    private fun onStage(stage: CloudStage) = _uiState.update { it.copy(stage = stage) }
+
+    private fun requireAccount(operation: CloudOperation): GoogleSignInAccount? {
+        val current = account
+        if (current == null || !_uiState.value.isDriveAuthorized) {
+            vibrationHelper.vibrateError()
+            _events.trySend(CloudEvent.Failed(operation, CloudFailure.PERMISSION))
+            return null
+        }
+        return current
+    }
+
+    private fun fail(operation: CloudOperation, error: Throwable) {
+        vibrationHelper.vibrateError()
+        val root = error.cause ?: error
+        if (root is UserRecoverableAuthIOException) {
+            root.intent?.let { _events.trySend(CloudEvent.NeedsConsent(it)); return }
+        }
+        val reason = when {
+            error is CloudSyncRepository.NoBackupException -> CloudFailure.NO_BACKUP
+            root is UnknownHostException || root is java.net.SocketTimeoutException || root is java.net.ConnectException -> CloudFailure.NETWORK
+            error.message.orEmpty().contains("integrity", ignoreCase = true) -> CloudFailure.INTEGRITY
+            root is com.google.api.client.googleapis.json.GoogleJsonResponseException && root.statusCode in setOf(401, 403) -> CloudFailure.PERMISSION
+            else -> CloudFailure.OTHER
+        }
+        _events.trySend(CloudEvent.Failed(operation, reason))
+        if (reason == CloudFailure.OTHER) {
+            NotificationHelper.showSyncErrorNotification(getApplication(), error.message.orEmpty().take(200))
+        }
+    }
+
+    // ------------------------------------------------------------------ preferences
+
+    private fun loadPreferences() {
+        _uiState.update {
+            it.copy(
+                isAutoSyncEnabled = userPreferences.isCloudSyncEnabled(),
+                isSyncOverWifiOnly = userPreferences.isSyncOverWifiOnly(),
+                syncIntervalHours = userPreferences.getSyncIntervalHours(),
+                lastSyncTime = userPreferences.getLastSyncTime(),
+                isSyncHistoryEnabled = userPreferences.isSyncHistoryEnabled(),
+                isSyncSettingsEnabled = userPreferences.isSyncSettingsEnabled(),
+                isSyncPromptsEnabled = userPreferences.isSyncPromptsEnabled(),
+                errorLog = userPreferences.getSyncErrorLog()
+            )
+        }
     }
 
     fun toggleAutoSync(enabled: Boolean) {
         userPreferences.setCloudSyncEnabled(enabled)
-        _uiState.value = _uiState.value.copy(isAutoSyncEnabled = enabled)
-        if (enabled && _uiState.value.isDriveAuthorized) {
-            scheduleSync()
-        } else if (!enabled) {
-            workManager.cancelUniqueWork("cloud_sync_work")
-        }
-    }
-
-    private fun scheduleSync() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (userPreferences.isSyncOverWifiOnly()) NetworkType.UNMETERED
-                else NetworkType.CONNECTED
-            )
-            .build()
-
-        val syncRequest = PeriodicWorkRequestBuilder<SyncWorker>(24, TimeUnit.HOURS)
-            .setConstraints(constraints)
-            .build()
-
-        workManager.enqueueUniquePeriodicWork(
-            "cloud_sync_work",
-            ExistingPeriodicWorkPolicy.UPDATE,
-            syncRequest
-        )
+        _uiState.update { it.copy(isAutoSyncEnabled = enabled) }
+        if (enabled && _uiState.value.isDriveAuthorized) scheduleSync() else workManager.cancelUniqueWork(WORK_NAME)
     }
 
     fun toggleSyncOverWifi(enabled: Boolean) {
         userPreferences.setSyncOverWifiOnly(enabled)
-        _uiState.value = _uiState.value.copy(isSyncOverWifiOnly = enabled)
-        if (_uiState.value.isAutoSyncEnabled && _uiState.value.isDriveAuthorized) {
-            scheduleSync()
-        }
+        _uiState.update { it.copy(isSyncOverWifiOnly = enabled) }
+        if (_uiState.value.isAutoSyncEnabled && _uiState.value.isDriveAuthorized) scheduleSync()
+    }
+
+    fun setSyncInterval(hours: Int) {
+        userPreferences.setSyncIntervalHours(hours)
+        _uiState.update { it.copy(syncIntervalHours = hours) }
+        if (_uiState.value.isAutoSyncEnabled && _uiState.value.isDriveAuthorized) scheduleSync()
     }
 
     fun toggleSyncHistory(enabled: Boolean) {
         userPreferences.setSyncHistoryEnabled(enabled)
-        _uiState.value = _uiState.value.copy(isSyncHistoryEnabled = enabled)
-    }
-
-    fun toggleSyncImages(enabled: Boolean) {
-        userPreferences.setSyncImagesEnabled(enabled)
-        _uiState.value = _uiState.value.copy(isSyncImagesEnabled = enabled)
+        _uiState.update { it.copy(isSyncHistoryEnabled = enabled) }
     }
 
     fun toggleSyncSettings(enabled: Boolean) {
         userPreferences.setSyncSettingsEnabled(enabled)
-        _uiState.value = _uiState.value.copy(isSyncSettingsEnabled = enabled)
+        _uiState.update { it.copy(isSyncSettingsEnabled = enabled) }
     }
 
     fun toggleSyncPrompts(enabled: Boolean) {
         userPreferences.setSyncPromptsEnabled(enabled)
-        _uiState.value = _uiState.value.copy(isSyncPromptsEnabled = enabled)
+        _uiState.update { it.copy(isSyncPromptsEnabled = enabled) }
     }
 
-    fun syncNow() {
-        val account = _uiState.value.googleAccount
-        if (account == null || !_uiState.value.isDriveAuthorized) {
-            recordAuthError("Cannot sync: Google account is not connected with Drive backup permission.")
-            vibrationHelper.vibrateError()
-            return
-        }
-        
-        syncJob?.cancel()
-        syncJob = viewModelScope.launch {
-            vibrationHelper.vibrateClick()
-            _uiState.update { it.copy(
-                isSyncing = true, 
-                syncProgress = 0.1f, 
-                syncStage = "Preparing backup..."
-            ) }
-            
-            delay(500)
-            _uiState.update { it.copy(syncProgress = 0.3f, syncStage = "Collecting local data...") }
-            delay(500)
-            _uiState.update { it.copy(syncProgress = 0.6f, syncStage = "Uploading to Google Drive...") }
-
-            val result = repository.backupToCloud(account)
-            
-            if (result.isSuccess) {
-                _uiState.update { it.copy(syncProgress = 1.0f, syncStage = "Backup complete!") }
-                vibrationHelper.vibrateSuccess()
-                delay(800)
-                refreshMetadata()
-            } else {
-                vibrationHelper.vibrateError()
-                val error = result.exceptionOrNull()?.message ?: "Unknown backup error"
-                _uiState.update { it.copy(syncError = error) }
-                NotificationHelper.showSyncErrorNotification(getApplication(), error)
-            }
-            
-            _uiState.update { it.copy(
-                isSyncing = false,
-                syncProgress = 0f,
-                syncStage = "",
-                lastSyncTime = userPreferences.getLastSyncTime(),
-                errorLog = userPreferences.getSyncErrorLog()
-            ) }
-        }
+    private fun scheduleSync() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (userPreferences.isSyncOverWifiOnly()) NetworkType.UNMETERED else NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
+            .build()
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(userPreferences.getSyncIntervalHours().toLong(), TimeUnit.HOURS)
+            .setConstraints(constraints)
+            .build()
+        workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    fun cancelSync() {
-        syncJob?.cancel()
-        _uiState.update { it.copy(
-            isSyncing = false,
-            syncProgress = 0f,
-            syncStage = ""
-        ) }
-        vibrationHelper.vibrateClick()
-    }
-
-    fun importFromCloud() {
-        val account = _uiState.value.googleAccount
-        if (account == null || !_uiState.value.isDriveAuthorized) {
-            recordAuthError("Cannot import: Google account is not connected with Drive backup permission.")
-            vibrationHelper.vibrateError()
-            return
-        }
-        
-        syncJob?.cancel()
-        syncJob = viewModelScope.launch {
-            vibrationHelper.vibrateClick()
-            _uiState.update { it.copy(
-                isSyncing = true,
-                syncProgress = 0.1f,
-                syncStage = "Locating backup file..."
-            ) }
-            
-            delay(500)
-            _uiState.update { it.copy(syncProgress = 0.4f, syncStage = "Downloading data...") }
-            delay(500)
-            _uiState.update { it.copy(syncProgress = 0.7f, syncStage = "Restoring local database...") }
-
-            val result = repository.restoreFromCloud(account)
-            
-            if (result.isSuccess) {
-                _uiState.update { it.copy(syncProgress = 1.0f, syncStage = "Restore successful!") }
-                vibrationHelper.vibrateSuccess()
-                delay(800)
-                refreshMetadata()
-            } else {
-                vibrationHelper.vibrateError()
-                val error = result.exceptionOrNull()?.message ?: "Unknown restore error"
-                _uiState.update { it.copy(syncError = error) }
-                NotificationHelper.showSyncErrorNotification(getApplication(), error)
-            }
-            
-            _uiState.update { it.copy(
-                isSyncing = false,
-                syncProgress = 0f,
-                syncStage = "",
-                errorLog = userPreferences.getSyncErrorLog()
-            ) }
-        }
-    }
-
-    fun deleteCloudData() {
-        val account = _uiState.value.googleAccount ?: return
-        if (!_uiState.value.isDriveAuthorized) {
-            recordAuthError("Cannot delete cloud data: Drive backup permission is not granted.")
-            return
-        }
-        viewModelScope.launch {
-            repository.deleteAllCloudData(account)
-            _uiState.update { it.copy(
-                backupSize = "0 KB",
-                syncStatus = "Not Synced",
-                errorLog = userPreferences.getSyncErrorLog()
-            ) }
-        }
+    private fun recordError(message: String) {
+        userPreferences.appendSyncError(message)
+        _uiState.update { it.copy(errorLog = userPreferences.getSyncErrorLog()) }
     }
 
     fun clearErrorLog() {
@@ -357,26 +370,7 @@ class CloudSyncViewModel @Inject constructor(
         _uiState.update { it.copy(errorLog = "") }
     }
 
-    fun clearSyncError() {
-        _uiState.update { it.copy(syncError = null) }
+    private companion object {
+        const val WORK_NAME = "cloud_sync_work"
     }
 }
-
-data class CloudSyncUiState(
-    val googleAccount: GoogleSignInAccount? = null,
-    val isDriveAuthorized: Boolean = false,
-    val isSyncing: Boolean = false,
-    val syncProgress: Float = 0f,
-    val syncStage: String = "",
-    val syncError: String? = null,
-    val isAutoSyncEnabled: Boolean = false,
-    val isSyncOverWifiOnly: Boolean = true,
-    val lastSyncTime: Long = 0L,
-    val backupSize: String = "0 KB",
-    val syncStatus: String = "Not Synced",
-    val isSyncHistoryEnabled: Boolean = true,
-    val isSyncImagesEnabled: Boolean = false,
-    val isSyncSettingsEnabled: Boolean = true,
-    val isSyncPromptsEnabled: Boolean = true,
-    val errorLog: String = ""
-)

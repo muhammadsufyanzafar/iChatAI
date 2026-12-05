@@ -2,6 +2,9 @@ package com.zafar.ichatai.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.zafar.ichatai.ai.AiConfig
+import com.zafar.ichatai.ai.AiSettings
+import com.zafar.ichatai.ai.ResponseLength
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -10,7 +13,7 @@ import kotlin.random.Random
 @Singleton
 class UserPreferences @Inject constructor(
     @ApplicationContext context: Context
-) {
+) : AiSettings {
     private val sharedPreferences: SharedPreferences =
         context.getSharedPreferences("user_prefs", Context.MODE_PRIVATE)
 
@@ -107,6 +110,10 @@ class UserPreferences @Inject constructor(
     fun isSyncPromptsEnabled(): Boolean = sharedPreferences.getBoolean("sync_prompts", true)
     fun setSyncPromptsEnabled(enabled: Boolean) = sharedPreferences.edit().putBoolean("sync_prompts", enabled).apply()
 
+    /** Automatic backup period: 24 (daily) or 168 (weekly). */
+    fun getSyncIntervalHours(): Int = sharedPreferences.getInt("sync_interval_hours", 24)
+    fun setSyncIntervalHours(hours: Int) = sharedPreferences.edit().putInt("sync_interval_hours", hours).apply()
+
     fun getSyncErrorLog(): String = sharedPreferences.getString("sync_error_log", "") ?: ""
     fun appendSyncError(error: String) {
         val currentLog = getSyncErrorLog()
@@ -152,7 +159,7 @@ class UserPreferences @Inject constructor(
 
     // AI Model Preferences
     fun getSelectedModelId(): String {
-        return sharedPreferences.getString("selected_model_id", "openrouter/free") ?: "openrouter/free"
+        return sharedPreferences.getString("selected_model_id", AiConfig.DEFAULT_MODEL_ID) ?: AiConfig.DEFAULT_MODEL_ID
     }
 
     fun setSelectedModelId(modelId: String) {
@@ -167,6 +174,28 @@ class UserPreferences @Inject constructor(
         sharedPreferences.edit().putFloat("ai_temperature", temperature).apply()
     }
 
+    // AI behaviour (also exposed to the engine through AiSettings)
+    override val activeModelId: String get() = getSelectedModelId()
+    override val samplingTemperature: Float get() = getTemperature()
+    override val replyLanguage: String? get() = if (isTranslateEnabled()) getSelectedLanguage() else null
+
+    override val responseLength: ResponseLength
+        get() = ResponseLength.fromName(sharedPreferences.getString("response_length", null))
+
+    fun setResponseLength(length: ResponseLength) =
+        sharedPreferences.edit().putString("response_length", length.name).apply()
+
+    override val customInstructions: String?
+        get() = sharedPreferences.getString("custom_instructions", null)?.takeIf { it.isNotBlank() }
+
+    fun setCustomInstructions(text: String?) =
+        sharedPreferences.edit().putString("custom_instructions", text?.trim()?.take(1_500)).apply()
+
+    /** Global long-term memory switch. On by default; fully controllable in Settings → Memory. */
+    override val memoryEnabled: Boolean get() = sharedPreferences.getBoolean("memory_enabled", true)
+
+    fun setMemoryEnabled(enabled: Boolean) = sharedPreferences.edit().putBoolean("memory_enabled", enabled).apply()
+
     fun clearAllData() {
         sharedPreferences.edit().clear().apply()
     }
@@ -177,9 +206,23 @@ class UserPreferences @Inject constructor(
         }
     }
 
+    private val allowedImportKeys = setOf(
+        "user_name", "user_email", "user_gender", "user_dob",
+        "auto_cleanup_enabled", "auto_cleanup_days",
+        "cloud_sync_enabled", "sync_wifi_only", "sync_history",
+        "sync_images", "sync_settings", "sync_prompts",
+        "selected_language", "translate_enabled",
+        "theme_mode", "accent_color",
+        "selected_model_id", "ai_temperature",
+        "response_length", "custom_instructions", "memory_enabled", "sync_interval_hours"
+    )
+
+    private val floatImportKeys = setOf("ai_temperature")
+
     fun importPreferences(prefs: Map<String, *>) {
         val editor = sharedPreferences.edit()
         prefs.forEach { (key, value) ->
+            if (key !in allowedImportKeys) return@forEach
             when (value) {
                 is String -> editor.putString(key, value)
                 is Boolean -> editor.putBoolean(key, value)
@@ -187,8 +230,10 @@ class UserPreferences @Inject constructor(
                 is Float -> editor.putFloat(key, value)
                 is Long -> editor.putLong(key, value)
                 is Double -> {
-                    // Gson often parses numbers as Double. Convert back based on common usage.
-                    if (value == value.toInt().toDouble()) {
+                    // JSON numbers arrive as Double; keep each key's stored type (a Float read as Int crashes).
+                    if (key in floatImportKeys) {
+                        editor.putFloat(key, value.toFloat())
+                    } else if (value == value.toInt().toDouble()) {
                         editor.putInt(key, value.toInt())
                     } else {
                         editor.putFloat(key, value.toFloat())

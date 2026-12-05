@@ -76,6 +76,14 @@ class FeedbackViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
+                if (com.zafar.ichatai.BuildConfig.GITHUB_TOKEN.isBlank() ||
+                    com.zafar.ichatai.BuildConfig.GITHUB_OWNER.isBlank() ||
+                    com.zafar.ichatai.BuildConfig.GITHUB_REPO.isBlank()
+                ) {
+                    _uiState.update { it.copy(isSubmitting = false, submitSuccess = false) }
+                    return@launch
+                }
+
                 val telemetry = DeviceInfoCollector.collectTelemetry(
                     application,
                     userPreferences,
@@ -84,20 +92,18 @@ class FeedbackViewModel @Inject constructor(
 
                 val issueBody = StringBuilder()
                 issueBody.append("## User Description\n")
-                issueBody.append("${currentState.description}\n\n")
+                issueBody.append("${currentState.description.trim()}\n\n")
                 issueBody.append("## Device Telemetry\n")
                 issueBody.append(telemetry)
 
                 if (currentState.attachedScreenshots.isNotEmpty()) {
                     issueBody.append("\n\n## Attached Screenshots\n")
-                    issueBody.append("Note: Internal URIs attached. Screenshots require separate upload handling if needed.\n")
-                    currentState.attachedScreenshots.forEach { uri ->
-                        issueBody.append("- `$uri`\n")
-                    }
+                    issueBody.append("User attached ${currentState.attachedScreenshots.size} screenshot(s) locally.\n")
                 }
 
+                val anonymousTag = userPreferences.getDeviceId().take(8)
                 val request = GitHubIssueRequest(
-                    title = "[${currentState.selectedCategory}] Feedback from ${userPreferences.getUserName()}",
+                    title = "[${currentState.selectedCategory}] App Feedback (#$anonymousTag)",
                     body = issueBody.toString(),
                     labels = listOf("feedback", currentState.selectedCategory.lowercase().replace(" ", "-"))
                 )

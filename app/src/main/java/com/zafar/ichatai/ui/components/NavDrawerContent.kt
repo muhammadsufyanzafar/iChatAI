@@ -1,360 +1,220 @@
 package com.zafar.ichatai.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
-import com.zafar.ichatai.data.local.entity.ChatSessionEntity
 import com.zafar.ichatai.data.local.entity.ChatSessionWithCount
+import com.zafar.ichatai.ui.theme.Radius
+import com.zafar.ichatai.ui.theme.Spacing
 
-data class NavItem(
-    val icon: ImageVector,
-    val label: String,
-    val route: String,
-    val contentDescription: String
-)
-
+/**
+ * Navigation drawer: new chat, search, pinned and recent conversations, then destinations.
+ * Conversation rows are keyed by id; the list is lazy so hundreds of chats stay smooth.
+ */
 @Composable
 fun NavDrawerContent(
-    isOnline: Boolean = true,
-    searchQuery: String = "",
-    userName: String = "User",
-    userAvatarUri: String? = null,
-    userGender: String = "Male",
-    onSearchQueryChange: (String) -> Unit = {},
-    chatHistory: List<ChatSessionWithCount> = emptyList(),
-    onChatClick: (ChatSessionEntity) -> Unit = {},
-    onItemClick: (String) -> Unit = {}
+    isOnline: Boolean,
+    userName: String,
+    userAvatarUri: String?,
+    userGender: String,
+    conversations: List<ChatSessionWithCount>,
+    currentSessionId: Long?,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onChatClick: (Long) -> Unit,
+    onItemClick: (String) -> Unit
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val textColor = colorScheme.onSurface
-    val sectionHeaderColor = colorScheme.primary.copy(alpha = 0.8f)
-
-    val generalItems = listOf(
-        NavItem(Icons.Rounded.History, stringResource(R.string.chat_history), "history", stringResource(R.string.view_chat_history)),
-        NavItem(Icons.Rounded.StarOutline, stringResource(R.string.favorites_title), "favorites", stringResource(R.string.view_favorite_chats)),
-        NavItem(Icons.Rounded.FolderOpen, stringResource(R.string.saved_prompts), "prompts", stringResource(R.string.view_saved_prompts))
-    )
-
-    val accountItems = listOf(
-        NavItem(Icons.Rounded.Shield, stringResource(R.string.subscription), "subscription", stringResource(R.string.manage_subscription)),
-        NavItem(Icons.Rounded.Settings, stringResource(R.string.settings), "settings", stringResource(R.string.app_settings)),
-        NavItem(Icons.Rounded.PersonOutline, stringResource(R.string.account_details_title), "account", stringResource(R.string.view_account_details))
-    )
-
-    val supportItems = listOf(
-        NavItem(Icons.Rounded.Info, stringResource(R.string.help_faq), "help", stringResource(R.string.get_help_faq)),
-        NavItem(Icons.Rounded.ChatBubbleOutline, stringResource(R.string.send_feedback), "feedback", stringResource(R.string.send_feedback))
-    )
-
     ModalDrawerSheet(
-        drawerContainerColor = Color.Transparent,
-        drawerShape = RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp),
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(320.dp)
+        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = Radius.xl, bottomEnd = Radius.xl),
+        modifier = Modifier.width(320.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            colorScheme.surface,
-                            colorScheme.surfaceVariant.copy(alpha = 0.95f)
-                        )
-                    )
-                )
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            // Decorative background element
-            Box(
+            // Header
+            Row(
+                Modifier.padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.md, bottom = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.bot_avatar),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(Modifier.width(Spacing.sm))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (isOnline) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error)
+                        )
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(
+                            stringResource(if (isOnline) R.string.online else R.string.offline),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                IconButton(onClick = onNewChat) { Icon(Icons.Outlined.EditNote, stringResource(R.string.new_chat)) }
+            }
+
+            // Search
+            TextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text(stringResource(R.string.find_chats_placeholder)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear)) }
+                    }
+                },
+                singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.md),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent
+                ),
                 modifier = Modifier
-                    .size(200.dp)
-                    .offset(x = (-50).dp, y = (-50).dp)
-                    .background(colorScheme.primary.copy(alpha = 0.05f), CircleShape)
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.md)
             )
 
-            Column(
+            // Conversations
+            val pinned = if (searchQuery.isBlank()) conversations.filter { it.session.isPinned } else emptyList()
+            val others = if (searchQuery.isBlank()) conversations.filterNot { it.session.isPinned } else conversations
+            LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    .weight(1f)
+                    .padding(top = Spacing.sm),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.sm)
             ) {
-                // Profile Section in a Glass Card
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                    onClick = { onItemClick("account") }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        val profileImageModifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(colorScheme.primary.copy(alpha = 0.1f))
-
-                        Box(contentAlignment = Alignment.Center) {
-                            if (userAvatarUri != null) {
-                                if (userAvatarUri.startsWith("res:")) {
-                                    val resId = when (userAvatarUri) {
-                                        "res:avatar_user_male" -> R.drawable.avatar_user_male
-                                        "res:avatar_user_female" -> R.drawable.avatar_user_female
-                                        else -> R.drawable.avatar_default
-                                    }
-                                    Image(
-                                        painter = painterResource(id = resId),
-                                        contentDescription = stringResource(R.string.user_profile_pic),
-                                        modifier = profileImageModifier,
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    AsyncImage(
-                                        model = userAvatarUri,
-                                        contentDescription = stringResource(R.string.user_profile_pic),
-                                        modifier = profileImageModifier,
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                            } else {
-                                val avatarRes = when (userGender) {
-                                    "Female" -> R.drawable.avatar_user_female
-                                    "Male" -> R.drawable.avatar_user_male
-                                    else -> R.drawable.avatar_default
-                                }
-                                Image(
-                                    painter = painterResource(id = avatarRes),
-                                    contentDescription = stringResource(R.string.user_profile_pic),
-                                    modifier = profileImageModifier,
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                            
-                            // Online Status Ring
-                            Box(
-                                modifier = Modifier
-                                    .size(62.dp)
-                                    .border(
-                                        width = 2.dp,
-                                        color = if (isOnline) Color(0xFF4CAF50).copy(alpha = 0.5f) else colorScheme.error.copy(alpha = 0.5f),
-                                        shape = CircleShape
-                                    )
-                            )
-                        }
-                        
-                        Spacer(modifier = Modifier.width(16.dp))
-                        
-                        Column {
-                            Text(
-                                text = userName,
-                                color = textColor,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isOnline) Color(0xFF4CAF50) else Color(0xFFF44336))
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isOnline) stringResource(R.string.online) else stringResource(R.string.offline),
-                                    color = textColor.copy(alpha = 0.6f),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Modern Search Bar
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    alpha = 0.08f
-                ) {
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.find_chats_placeholder),
-                                color = textColor.copy(alpha = 0.4f),
-                                fontSize = 14.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = colorScheme.primary.copy(alpha = 0.7f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.clear),
-                                        tint = textColor.copy(alpha = 0.4f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        } else null,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            cursorColor = colorScheme.primary
-                        ),
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = textColor)
-                    )
-                }
-
-                if (chatHistory.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Text(
-                        text = if (searchQuery.isEmpty()) stringResource(R.string.recent_chats) else stringResource(R.string.search_results),
-                        color = sectionHeaderColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Black,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(chatHistory.take(8)) { chat ->
-                            QuickChatChip(chat, textColor, onChatClick)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    item { DrawerSectionHeader(stringResource(R.string.general), sectionHeaderColor) }
-                    items(generalItems) { item ->
-                        ModernDrawerItem(item, onItemClick)
-                    }
-
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
-                    item { DrawerSectionHeader(stringResource(R.string.account), sectionHeaderColor) }
-                    items(accountItems) { item ->
-                        ModernDrawerItem(item, onItemClick)
-                    }
-
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
-                    item { DrawerSectionHeader(stringResource(R.string.support), sectionHeaderColor) }
-                    items(supportItems) { item ->
-                        ModernDrawerItem(item, onItemClick)
-                    }
-                }
-
-                // AI Credits Card at the Bottom
-                GlassCard(
-                    onClick = { onItemClick("credits") },
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    containerColor = colorScheme.primary.copy(alpha = 0.1f),
-                    borderAlpha = 0.3f
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(colorScheme.primary, colorScheme.secondary)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = stringResource(R.string.ai_credits),
-                                color = textColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = stringResource(R.string.boost_your_credits),
-                                color = textColor.copy(alpha = 0.6f),
-                                fontSize = 12.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = textColor.copy(alpha = 0.3f)
+                if (conversations.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(if (searchQuery.isBlank()) R.string.no_chats_yet else R.string.no_history_found),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(Spacing.lg)
                         )
+                    }
+                }
+                if (pinned.isNotEmpty()) {
+                    item(key = "h_pinned") { DrawerSectionHeader(stringResource(R.string.pinned)) }
+                    items(pinned, key = { "p${it.session.id}" }) { item ->
+                        ConversationRow(item, item.session.id == currentSessionId, Icons.Outlined.PushPin) { onChatClick(item.session.id) }
+                    }
+                }
+                if (others.isNotEmpty()) {
+                    item(key = "h_recent") {
+                        DrawerSectionHeader(stringResource(if (searchQuery.isBlank()) R.string.recent_chats else R.string.search_results))
+                    }
+                    items(others, key = { "c${it.session.id}" }) { item ->
+                        ConversationRow(item, item.session.id == currentSessionId, null) { onChatClick(item.session.id) }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                DrawerLink(Icons.Outlined.History, stringResource(R.string.chat_history)) { onItemClick("history") }
+                DrawerLink(Icons.Outlined.StarOutline, stringResource(R.string.favorites_title)) { onItemClick("favorites") }
+                DrawerLink(Icons.Outlined.Archive, stringResource(R.string.archived_chats)) { onItemClick("archived") }
+                DrawerLink(Icons.Outlined.Bookmarks, stringResource(R.string.saved_prompts)) { onItemClick("prompts") }
+                DrawerLink(Icons.Outlined.Psychology, stringResource(R.string.memory_title)) { onItemClick("memory") }
+                DrawerLink(Icons.Outlined.BarChart, stringResource(R.string.usage_title)) { onItemClick("usage") }
+                DrawerLink(Icons.Outlined.AutoAwesome, stringResource(R.string.ai_credits)) { onItemClick("credits") }
+                DrawerLink(Icons.Outlined.WorkspacePremium, stringResource(R.string.subscription)) { onItemClick("subscription") }
+                DrawerLink(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.help_faq)) { onItemClick("help") }
+            }
+
+            // Profile row
+            Surface(
+                onClick = { onItemClick("account") },
+                color = Color.Transparent,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.md),
+                modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+            ) {
+                Row(Modifier.padding(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(userAvatarUri, userGender, size = 36.dp)
+                    Spacer(Modifier.width(Spacing.md))
+                    Text(
+                        userName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onItemClick("settings") }) {
+                        Icon(Icons.Outlined.Settings, stringResource(R.string.settings))
                     }
                 }
             }
@@ -363,102 +223,63 @@ fun NavDrawerContent(
 }
 
 @Composable
-fun QuickChatChip(
-    chat: ChatSessionWithCount,
-    textColor: Color,
-    onClick: (ChatSessionEntity) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    GlassCard(
-        onClick = { onClick(chat.session) },
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.widthIn(max = 130.dp),
-        containerColor = colorScheme.surfaceVariant.copy(alpha = 0.2f),
-        borderAlpha = 0.1f
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ChatBubbleOutline,
-                contentDescription = null,
-                tint = colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = chat.session.title,
-                color = textColor,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
-fun DrawerSectionHeader(text: String, color: Color) {
+private fun DrawerSectionHeader(text: String) {
     Text(
-        text = text.uppercase(),
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 12.dp, bottom = 8.dp, start = 12.dp)
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = Spacing.md, top = Spacing.md, bottom = Spacing.xs)
     )
 }
 
 @Composable
-fun ModernDrawerItem(
-    item: NavItem,
-    onClick: (String) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (isPressed) 0.97f else 1f, label = "scale")
-    
-    Surface(
-        onClick = { onClick(item.route) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .scale(scale),
-        shape = RoundedCornerShape(16.dp),
-        color = Color.Transparent,
-        interactionSource = interactionSource
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 4.dp, vertical = 2.dp)
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colorScheme.primary.copy(alpha = 0.08f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = item.contentDescription,
-                    tint = colorScheme.primary.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp)
-                )
+private fun ConversationRow(item: ChatSessionWithCount, selected: Boolean, icon: ImageVector?, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = {
+            Text(item.session.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        },
+        icon = icon?.let { { Icon(it, null, modifier = Modifier.size(16.dp)) } },
+        selected = selected,
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.sm),
+        colors = NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unselectedContainerColor = Color.Transparent
+        ),
+        modifier = Modifier.height(44.dp)
+    )
+}
+
+@Composable
+private fun DrawerLink(icon: ImageVector, label: String, onClick: () -> Unit) {
+    NavigationDrawerItem(
+        label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+        icon = { Icon(icon, null, modifier = Modifier.size(20.dp)) },
+        selected = false,
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.sm),
+        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
+        modifier = Modifier.height(42.dp)
+    )
+}
+
+/** User avatar: built-in drawable ("res:" URIs), a stored photo, or a gender-based default. */
+@Composable
+fun UserAvatar(avatarUri: String?, gender: String, size: Dp, modifier: Modifier = Modifier) {
+    val m = modifier
+        .size(size)
+        .clip(CircleShape)
+    when {
+        avatarUri != null && !avatarUri.startsWith("res:") ->
+            AsyncImage(model = avatarUri, contentDescription = stringResource(R.string.user_profile_desc), modifier = m, contentScale = ContentScale.Crop)
+        else -> {
+            val res = when (avatarUri ?: gender) {
+                "res:avatar_user_male", "Male" -> R.drawable.avatar_user_male
+                "res:avatar_user_female", "Female" -> R.drawable.avatar_user_female
+                else -> R.drawable.avatar_default
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(
-                text = item.label,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.onSurface.copy(alpha = 0.9f),
-                modifier = Modifier.weight(1f)
-            )
+            Image(painterResource(res), stringResource(R.string.user_profile_desc), m, contentScale = ContentScale.Crop)
         }
     }
 }
+

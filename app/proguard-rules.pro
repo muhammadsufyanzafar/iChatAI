@@ -1,55 +1,60 @@
 # ============================================================
-# iChatAI - R8 / ProGuard Rules
+# iChatAI - Hardened R8 / ProGuard Rules
 # ============================================================
 
-# Generic types / reflection / annotations
+# Preserve metadata required for Gson, Retrofit, and Crashlytics stack traces
 -keepattributes Signature
 -keepattributes InnerClasses
 -keepattributes EnclosingMethod
 -keepattributes Exceptions
--keepattributes *Annotation*
--keepattributes SourceFile,LineNumberTable
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+-keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# ============================================================
-# Project Specific Protection
-# ============================================================
-
-# Keep all project classes to avoid any stripping of critical logic
--keep class com.zafar.ichatai.network.** { *; }
--keep class com.zafar.ichatai.data.** { *; }
--keep class com.zafar.ichatai.model.** { *; }
--keep class com.zafar.ichatai.utils.** { *; }
--keep class com.zafar.ichatai.viewmodel.** { *; }
--keep class com.zafar.ichatai.ui.** { *; }
-
-# Preserve BuildConfig as it contains GitHub tokens and repo info
--keep class com.zafar.ichatai.BuildConfig { *; }
-
-# ============================================================
-# Retrofit 2
-# ============================================================
-
--dontwarn retrofit2.**
--keep class retrofit2.** { *; }
--keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, RuntimeInvisibleAnnotations, RuntimeInvisibleParameterAnnotations
-
--keep interface retrofit2.** { *; }
-
-# Retrofit service interfaces
--keep interface * {
-    @retrofit2.http.* <methods>;
+# Strip verbose/debug/info logs in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
 }
 
-# Kotlin suspend functions / Retrofit generic signatures
--keep class kotlin.coroutines.Continuation
--keep class kotlin.coroutines.jvm.internal.** { *; }
-
 # ============================================================
-# OkHttp 3
+# Project Data Models (Gson / Room / Sync Serialization Only)
 # ============================================================
 
--keep class okhttp3.** { *; }
+-keep class com.zafar.ichatai.data.AIModel { *; }
+-keep class com.zafar.ichatai.data.BackupPackage { *; }
+-keep class com.zafar.ichatai.data.SyncManifest { *; }
+-keep class com.zafar.ichatai.data.FaqJson { *; }
+-keep class com.zafar.ichatai.data.local.entity.** { *; }
+-keep class com.zafar.ichatai.network.GitHubIssueRequest { *; }
+
+# OpenRouter request/response DTOs (Gson reflection; streamed chunks and model catalog)
+-keep class com.zafar.ichatai.network.ChatCompletionRequest { *; }
+-keep class com.zafar.ichatai.network.UsageOption { *; }
+-keep class com.zafar.ichatai.network.ApiChatMessage { *; }
+-keep class com.zafar.ichatai.network.ApiContentPart { *; }
+-keep class com.zafar.ichatai.network.ApiImageUrl { *; }
+-keep class com.zafar.ichatai.network.ChatCompletionResponse { *; }
+-keep class com.zafar.ichatai.network.ApiChoice { *; }
+-keep class com.zafar.ichatai.network.ApiResponseMessage { *; }
+-keep class com.zafar.ichatai.network.ApiUsage { *; }
+-keep class com.zafar.ichatai.network.ApiError { *; }
+-keep class com.zafar.ichatai.network.ApiErrorEnvelope { *; }
+-keep class com.zafar.ichatai.network.OpenRouterModel** { *; }
+
+# Backup payloads, cached model metadata and parsed summaries (Gson reflection)
+-keep class com.zafar.ichatai.data.backup.BackupMessage { *; }
+-keep class com.zafar.ichatai.data.backup.BackupMemory { *; }
+-keep class com.zafar.ichatai.ai.ModelMetadata { *; }
+-keep class com.zafar.ichatai.ai.SummaryLogic$Raw* { *; }
+
+# ============================================================
+# Retrofit 2 & OkHttp 3
+# ============================================================
+
+-keep interface com.zafar.ichatai.network.GitHubApiService { *; }
+-dontwarn retrofit2.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
@@ -59,11 +64,8 @@
 # Gson
 # ============================================================
 
--keep class com.google.gson.** { *; }
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
--dontwarn com.google.gson.**
-
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
@@ -72,46 +74,17 @@
 # Google API Client & Drive
 # ============================================================
 
--keep class com.google.api.client.** { *; }
--keep class com.google.api.services.drive.** { *; }
--keep class com.google.api.client.json.gson.** { *; }
--keep interface com.google.api.client.** { *; }
+-keep class com.google.api.services.drive.model.** { *; }
+-keepclassmembers class * {
+    @com.google.api.client.util.Key <fields>;
+}
 -dontwarn com.google.api.client.**
 -dontwarn com.google.api.services.drive.**
 
-# Google API client reflection rules
--keepclassmembers class * {
-  @com.google.api.client.util.Key <fields>;
-}
--keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations
-
-# Needed for NetHttpTransport
--keep class com.google.api.client.http.javanet.** { *; }
--keep class com.google.api.client.http.apache.** { *; }
-
-# Prevent stripping of Google services model classes
--keep class com.google.api.services.drive.model.** { *; }
-
 # ============================================================
-# Hilt / Dagger
-# ============================================================
-
--keep class dagger.hilt.** { *; }
--keep class com.zafar.ichatai.di.** { *; }
--keep class * extends androidx.lifecycle.ViewModel
--keep class * extends android.app.Application
--keep class * extends android.app.Activity
--keep class * extends android.app.Service
--keep class * extends android.content.BroadcastReceiver
--keep class * extends android.content.ContentProvider
-
-# ============================================================
-# Android Components & Coroutines
+# Android Components
 # ============================================================
 
 -keepclassmembers class * implements android.os.Parcelable {
     public static ** CREATOR;
 }
-
--keep class kotlinx.coroutines.** { *; }
--dontwarn kotlinx.coroutines.**

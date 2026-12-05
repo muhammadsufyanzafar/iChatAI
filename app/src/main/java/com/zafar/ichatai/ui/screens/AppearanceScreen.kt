@@ -1,38 +1,75 @@
 package com.zafar.ichatai.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.zafar.ichatai.R
-import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.GroupDivider
+import com.zafar.ichatai.ui.components.IconContainer
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.SettingsGroup
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
 import com.zafar.ichatai.ui.theme.AccentColor
+import com.zafar.ichatai.ui.theme.Motion
+import com.zafar.ichatai.ui.theme.Spacing
 import com.zafar.ichatai.ui.theme.ThemeMode
 import com.zafar.ichatai.viewmodel.AppearanceViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceScreen(
     viewModel: AppearanceViewModel,
@@ -40,129 +77,94 @@ fun AppearanceScreen(
 ) {
     val themeMode by viewModel.themeMode.collectAsState()
     val accentColor by viewModel.accentColor.collectAsState()
-    val colorScheme = MaterialTheme.colorScheme
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            stringResource(R.string.appearance),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onBackground
+    AppScaffold(title = stringResource(R.string.appearance), onBack = onBackClick) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item(key = "preview") { ThemePreview(Modifier.readableWidth().animateEnter(0)) }
+
+            item(key = "mode") {
+                Column(Modifier.readableWidth().animateEnter(1)) {
+                    SectionHeader(stringResource(R.string.theme_mode))
+                    SettingsGroup(Modifier.selectableGroup()) {
+                        val options = listOf(
+                            Triple(ThemeMode.LIGHT, R.string.light, Icons.Outlined.LightMode),
+                            Triple(ThemeMode.DARK, R.string.dark, Icons.Outlined.DarkMode),
+                            Triple(ThemeMode.SYSTEM, R.string.system_default, Icons.Outlined.BrightnessAuto)
                         )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
+                        options.forEachIndexed { index, (mode, label, icon) ->
+                            if (index > 0) GroupDivider()
+                            ThemeOptionRow(
+                                title = stringResource(label),
+                                icon = icon,
+                                selected = themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) }
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = colorScheme.onBackground
+                    }
+                }
+            }
+
+            item(key = "accent") {
+                Column(Modifier.readableWidth().animateEnter(2)) {
+                    SectionHeader(stringResource(R.string.accent_color))
+                    SettingsGroup {
+                        AccentColorGrid(
+                            selectedColor = accentColor,
+                            onColorSelected = viewModel::setAccentColor,
+                            modifier = Modifier.padding(Spacing.lg)
+                        )
+                    }
+                }
+            }
+
+            item(key = "reset") {
+                OutlinedButton(
+                    onClick = viewModel::resetToDefaults,
+                    modifier = Modifier.readableWidth().padding(top = Spacing.sm).height(52.dp).animateEnter(3)
+                ) {
+                    Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text(stringResource(R.string.reset_to_defaults))
+                }
+            }
+        }
+    }
+}
+
+/** A small chat mock that recolours live as the user changes theme and accent. */
+@Composable
+private fun ThemePreview(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val surface by animateColorAsState(colors.surfaceContainer, tween(Motion.LONG), label = "previewSurface")
+    val userBubble by animateColorAsState(colors.primary, tween(Motion.LONG), label = "previewUser")
+    val aiBubble by animateColorAsState(colors.surfaceContainerHighest, tween(Motion.LONG), label = "previewAi")
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = surface, modifier = modifier) {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Text(stringResource(R.string.appearance_preview), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Surface(shape = MaterialTheme.shapes.large, color = userBubble, modifier = Modifier.widthIn(max = 260.dp)) {
+                    Text(
+                        stringResource(R.string.appearance_preview_user),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onPrimary,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
                     )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)
-            ) {
-                // Theme Mode Section
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = stringResource(R.string.theme_mode),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground.copy(alpha = 0.9f)
-                        )
-                        
-                        GlassCard {
-                            Column(modifier = Modifier.padding(8.dp)) {
-                                ThemeOptionItem(
-                                    title = stringResource(R.string.light),
-                                    selected = themeMode == ThemeMode.LIGHT,
-                                    onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) }
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = colorScheme.onSurface.copy(alpha = 0.1f)
-                                )
-                                ThemeOptionItem(
-                                    title = stringResource(R.string.dark),
-                                    selected = themeMode == ThemeMode.DARK,
-                                    onClick = { viewModel.setThemeMode(ThemeMode.DARK) }
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    thickness = 0.5.dp,
-                                    color = colorScheme.onSurface.copy(alpha = 0.1f)
-                                )
-                                ThemeOptionItem(
-                                    title = stringResource(R.string.system_default),
-                                    selected = themeMode == ThemeMode.SYSTEM,
-                                    onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) }
-                                )
-                            }
-                        }
-                    }
                 }
-
-                // Accent Color Section
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.accent_color),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground.copy(alpha = 0.9f)
-                        )
-                        
-                        GlassCard {
-                            Box(modifier = Modifier.padding(20.dp)) {
-                                AccentColorGrid(
-                                    selectedColor = accentColor,
-                                    onColorSelected = { viewModel.setAccentColor(it) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Reset Button
-                item {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Button(
-                        onClick = { viewModel.resetToDefaults() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            contentColor = colorScheme.onSurface
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.onSurface.copy(alpha = 0.08f))
-                    ) {
-                        Text(
-                            text = stringResource(R.string.reset_to_defaults),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+            }
+            Row(verticalAlignment = Alignment.Top) {
+                IconContainer(Icons.Outlined.BrightnessAuto, size = 28)
+                Spacer(Modifier.width(Spacing.sm))
+                Surface(shape = MaterialTheme.shapes.large, color = aiBubble, modifier = Modifier.widthIn(max = 280.dp)) {
+                    Text(
+                        stringResource(R.string.appearance_preview_ai),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurface,
+                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    )
                 }
             }
         }
@@ -170,66 +172,35 @@ fun AppearanceScreen(
 }
 
 @Composable
-fun ThemeOptionItem(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
+private fun ThemeOptionRow(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        RadioButton(
-            selected = selected,
-            onClick = null, // Handled by row clickable
-            colors = RadioButtonDefaults.colors(
-                selectedColor = MaterialTheme.colorScheme.primary
-            )
-        )
+        IconContainer(icon)
+        Spacer(Modifier.width(Spacing.lg))
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        RadioButton(selected = selected, onClick = null)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccentColorGrid(
     selectedColor: AccentColor,
-    onColorSelected: (AccentColor) -> Unit
+    onColorSelected: (AccentColor) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val colors = AccentColor.entries
-    
-    // Using a manual FlowRow-like layout since LazyVerticalGrid might be overkill or tricky inside item
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            colors.take(3).forEach { color ->
-                AccentColorItem(
-                    color = color,
-                    isSelected = selectedColor == color,
-                    onClick = { onColorSelected(color) }
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            colors.drop(3).forEach { color ->
-                AccentColorItem(
-                    color = color,
-                    isSelected = selectedColor == color,
-                    onClick = { onColorSelected(color) }
-                )
-            }
+    FlowRow(
+        modifier = modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg)
+    ) {
+        AccentColor.available.forEach { color ->
+            AccentColorItem(color = color, isSelected = selectedColor == color, onClick = { onColorSelected(color) })
         }
     }
 }
@@ -240,26 +211,43 @@ fun AccentColorItem(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
-    Box(
+    val colors = MaterialTheme.colorScheme
+    val ring by animateDpAsState(if (isSelected) 3.dp else 0.dp, tween(Motion.SHORT), label = "accentRing")
+    val scale by animateFloatAsState(if (isSelected) 1f else 0.88f, spring(dampingRatio = 0.55f), label = "accentScale")
+    val swatch: Brush = if (color == AccentColor.DYNAMIC) {
+        Brush.sweepGradient(listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary))
+    } else {
+        Brush.linearGradient(listOf(color.color, color.darkColor))
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .size(50.dp)
-            .clip(CircleShape)
-            .background(color.color)
-            .clickable(onClick = onClick)
-            .border(
-                width = if (isSelected) 3.dp else 0.dp,
-                color = if (isSelected) Color.White.copy(alpha = 0.8f) else Color.Transparent,
-                shape = CircleShape
-            ),
-        contentAlignment = Alignment.Center
+            .width(76.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .selectable(selected = isSelected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = Spacing.xs)
     ) {
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = stringResource(color.displayNameRes),
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .border(ring, colors.onSurface, CircleShape)
+                .padding(5.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(swatch),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.animation.AnimatedVisibility(isSelected, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
         }
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            stringResource(color.displayNameRes),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isSelected) colors.onSurface else colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2
+        )
     }
 }

@@ -109,11 +109,12 @@ class UserViewModel @Inject constructor(
     fun updateAvatarUri(uriString: String?) {
         viewModelScope.launch {
             val finalUri = if (uriString != null && !uriString.startsWith("res:")) {
-                saveImageToInternalStorage(uriString)
+                // If the image can't be read, keep the current avatar instead of silently clearing it.
+                saveImageToInternalStorage(uriString) ?: return@launch
             } else {
                 uriString
             }
-            
+
             val current = userProfile.value ?: createDefaultUser()
             userDao.insertUser(current.copy(avatarPath = finalUri))
             userPreferences.saveAvatarUri(finalUri)
@@ -123,23 +124,51 @@ class UserViewModel @Inject constructor(
     private suspend fun saveImageToInternalStorage(uriString: String): String? = withContext(Dispatchers.IO) {
         try {
             val uri = Uri.parse(uriString)
-            val inputStream: InputStream? = context.contentResolver.openInputStream(uri)
-            val bitmap = BitmapFactory.decodeStream(inputStream)
-            
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            val maxDim = 512
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxDim * 2 || bounds.outHeight / sampleSize > maxDim * 2) {
+                sampleSize *= 2
+            }
+
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+            } ?: return@withContext null
+
+            val scaledBitmap = if (bitmap.width > maxDim || bitmap.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / bitmap.width, maxDim.toFloat() / bitmap.height)
+                Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                    (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                ).also { if (it !== bitmap) bitmap.recycle() }
+            } else {
+                bitmap
+            }
+
             val fileName = "user_avatar_${UUID.randomUUID()}.jpg"
             val file = File(context.filesDir, fileName)
-            
+
             // Delete old avatar files if they exist to save space
             context.filesDir.listFiles { _, name -> name.startsWith("user_avatar_") }?.forEach { it.delete() }
-            
-            val outputStream = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
-            outputStream.flush()
-            outputStream.close()
-            
+
+            try {
+                FileOutputStream(file).use { outputStream ->
+                    scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 88, outputStream)
+                    outputStream.flush()
+                }
+            } finally {
+                if (!scaledBitmap.isRecycled) scaledBitmap.recycle()
+            }
+
             Uri.fromFile(file).toString()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
             null
         }
     }

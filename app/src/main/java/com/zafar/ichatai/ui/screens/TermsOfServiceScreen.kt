@@ -1,34 +1,21 @@
 package com.zafar.ichatai.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.zafar.ichatai.R
-import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
+import com.zafar.ichatai.ui.theme.Spacing
 import dev.jeziellago.compose.markdowntext.MarkdownText
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TermsOfServiceScreen(
     onBackClick: () -> Unit = {}
@@ -87,57 +74,24 @@ fun TermsOfServiceScreen(
         If you have any questions, contact us via the app's Support section.
     """.trimIndent()
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            stringResource(R.string.terms_privacy_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = colorScheme.onBackground
+    AppScaffold(title = stringResource(R.string.terms_privacy_title), onBack = onBackClick) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = colorScheme.surfaceContainer,
+                    modifier = Modifier.readableWidth().animateEnter()
+                ) {
+                    MarkdownText(
+                        markdown = termsContent,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
+                        linkColor = colorScheme.primary,
+                        isTextSelectable = true,
+                        modifier = Modifier.padding(Spacing.xl)
                     )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)
-            ) {
-                item {
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            MarkdownText(
-                                markdown = termsContent,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = colorScheme.onSurface
-                                ),
-                                isTextSelectable = true
-                            )
-                        }
-                    }
                 }
             }
         }

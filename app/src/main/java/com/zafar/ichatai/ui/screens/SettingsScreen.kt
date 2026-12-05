@@ -1,63 +1,54 @@
 package com.zafar.ichatai.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import com.zafar.ichatai.R
-import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.GroupDivider
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.SettingsGroup
+import com.zafar.ichatai.ui.components.SettingsRow
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
+import com.zafar.ichatai.ui.theme.Spacing
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class SettingsEntry(
+    val icon: ImageVector,
+    val title: Int,
+    val subtitle: Int?,
+    val onClick: () -> Unit
+)
+
 @Composable
 fun SettingsScreen(
     onBackClick: () -> Unit = {},
@@ -74,276 +65,76 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit = {},
     onNavigateToContact: () -> Unit = {},
     onNavigateToFeedback: () -> Unit = {},
+    onNavigateToMemory: () -> Unit = {},
+    onNavigateToUsage: () -> Unit = {},
+    onNavigateToArchived: () -> Unit = {},
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            stringResource(R.string.settings),
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
-                            )
-                        }
-                    },
-
-                    actions = {
-                        IconButton(onClick = onNavigateToFeedback) {
-                            Icon(
-                                imageVector = Icons.Default.HelpOutline,
-                                contentDescription = stringResource(R.string.feedback),
-                                tint = colorScheme.onBackground.copy(alpha = 0.7f)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = colorScheme.onBackground
-                    )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)
-            ) {
-                // Account Section
-                item {
-                    SettingsSection(title = stringResource(R.string.account)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Person,
-                                title = stringResource(R.string.user_profile),
-                                subtitle = stringResource(R.string.user_profile_subtitle),
-                                onClick = onNavigateToAccount
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Shield,
-                                title = stringResource(R.string.subscription),
-                                subtitle = stringResource(R.string.subscription_subtitle),
-                                onClick = onNavigateToSubscription
-                            )
-                        }
-                    }
-                }
-
-                // Application Section
-                item {
-                    SettingsSection(title = stringResource(R.string.application)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Palette,
-                                title = stringResource(R.string.appearance),
-                                subtitle = stringResource(R.string.appearance_subtitle),
-                                onClick = onNavigateToAppearance
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Translate,
-                                title = stringResource(R.string.language_title),
-                                subtitle = stringResource(R.string.language_subtitle),
-                                onClick = onNavigateToLanguage
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Notifications,
-                                title = stringResource(R.string.notifications),
-                                subtitle = stringResource(R.string.notifications_subtitle),
-                                onClick = onNavigateToNotifications
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.AutoAwesome,
-                                title = stringResource(R.string.ai_model_preferences),
-                                subtitle = stringResource(R.string.ai_model_subtitle),
-                                onClick = onNavigateToAIModelPreferences
-                            )
-                        }
-                    }
-                }
-
-                // Data Section
-                item {
-                    SettingsSection(title = stringResource(R.string.data)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Storage,
-                                title = stringResource(R.string.storage_management),
-                                subtitle = stringResource(R.string.storage_subtitle),
-                                onClick = onNavigateToStorage
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.CloudQueue,
-                                title = stringResource(R.string.cloud_sync),
-                                subtitle = stringResource(R.string.cloud_sync_subtitle),
-                                onClick = onNavigateToCloudSync
-                            )
-                        }
-                    }
-                }
-
-                // Support & About Section
-                item {
-                    SettingsSection(title = stringResource(R.string.support_about)) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.HelpOutline,
-                                title = stringResource(R.string.help_faq),
-                                onClick = onNavigateToHelp
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Description,
-                                title = stringResource(R.string.terms_of_service),
-                                onClick = onNavigateToTerms
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Info,
-                                title = stringResource(R.string.about_app),
-                                subtitle = stringResource(R.string.about_subtitle),
-                                onClick = onNavigateToAbout
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            SettingsItem(
-                                modifier = Modifier.weight(1f),
-                                icon = Icons.Outlined.Email,
-                                title = stringResource(R.string.contact_us),
-                                onClick = onNavigateToContact
-                            )
-                        }
-                    }
-                }
-
-                // Log Out Button
-//                item {
-//                    Spacer(modifier = Modifier.height(8.dp))
-//                    Button(
-//                        onClick = { /* Log out action */ },
-//                        modifier = Modifier
-//                            .fillMaxWidth()
-//                            .height(60.dp),
-//                        shape = RoundedCornerShape(20.dp),
-//                        colors = ButtonDefaults.buttonColors(
-//                            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.5f),
-//                            contentColor = Color(0xFFFF5252)
-//                        ),
-//                        border = androidx.compose.foundation.BorderStroke(1.dp, colorScheme.onSurface.copy(alpha = 0.08f))
-//                    ) {
-//                        Box(modifier = Modifier.fillMaxSize()) {
-//                            Text(
-//                                text = stringResource(R.string.log_out),
-//                                style = MaterialTheme.typography.titleMedium,
-//                                fontWeight = FontWeight.Bold,
-//                                modifier = Modifier.align(Alignment.Center)
-//                            )
-//                            Icon(
-//                                imageVector = Icons.Default.AutoAwesome,
-//                                contentDescription = null,
-//                                modifier = Modifier
-//                                    .align(Alignment.CenterEnd)
-//                                    .size(24.dp)
-//                                    .padding(end = 4.dp),
-//                                tint = colorScheme.onSurface.copy(alpha = 0.3f)
-//                            )
-//                        }
-//                    }
-//                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SettingsSection(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f),
-            modifier = Modifier.padding(bottom = 16.dp)
+    val sections = listOf(
+        R.string.account to listOf(
+            SettingsEntry(Icons.Outlined.Person, R.string.user_profile, R.string.user_profile_subtitle, onNavigateToAccount),
+            SettingsEntry(Icons.Outlined.Shield, R.string.subscription, R.string.subscription_subtitle, onNavigateToSubscription)
+        ),
+        R.string.settings_section_ai to listOf(
+            SettingsEntry(Icons.Outlined.AutoAwesome, R.string.ai_model_preferences, R.string.ai_model_subtitle, onNavigateToAIModelPreferences),
+            SettingsEntry(Icons.Outlined.Psychology, R.string.memory_title, R.string.memory_subtitle, onNavigateToMemory),
+            SettingsEntry(Icons.Outlined.BarChart, R.string.usage_title, R.string.usage_subtitle, onNavigateToUsage)
+        ),
+        R.string.application to listOf(
+            SettingsEntry(Icons.Outlined.Palette, R.string.appearance, R.string.appearance_subtitle, onNavigateToAppearance),
+            SettingsEntry(Icons.Outlined.Translate, R.string.language_title, R.string.language_subtitle, onNavigateToLanguage),
+            SettingsEntry(Icons.Outlined.Notifications, R.string.notifications, R.string.notifications_subtitle, onNavigateToNotifications)
+        ),
+        R.string.data to listOf(
+            SettingsEntry(Icons.Outlined.CloudQueue, R.string.cloud_sync, R.string.cloud_sync_subtitle, onNavigateToCloudSync),
+            SettingsEntry(Icons.Outlined.Storage, R.string.storage_management, R.string.storage_subtitle, onNavigateToStorage),
+            SettingsEntry(Icons.Outlined.Archive, R.string.archived_chats, null, onNavigateToArchived)
+        ),
+        R.string.support_about to listOf(
+            SettingsEntry(Icons.AutoMirrored.Outlined.HelpOutline, R.string.help_faq, null, onNavigateToHelp),
+            SettingsEntry(Icons.Outlined.Feedback, R.string.feedback, null, onNavigateToFeedback),
+            SettingsEntry(Icons.Outlined.Email, R.string.contact_us, null, onNavigateToContact),
+            SettingsEntry(Icons.Outlined.Description, R.string.terms_of_service, null, onNavigateToTerms),
+            SettingsEntry(Icons.Outlined.Info, R.string.about_app, R.string.about_subtitle, onNavigateToAbout)
         )
-        content()
-    }
-}
+    )
 
-@Composable
-fun SettingsItem(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    title: String,
-    subtitle: String? = null,
-    onClick: () -> Unit
-) {
-    GlassCard(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 100.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+    }
+
+    AppScaffold(title = stringResource(R.string.settings), onBack = onBackClick) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            modifier = Modifier.fillMaxSize()
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 15.sp
-                )
-                if (subtitle != null) {
+            sections.forEachIndexed { index, (header, entries) ->
+                item(key = header) {
+                    Column(Modifier.readableWidth().animateEnter(index)) {
+                        SectionHeader(stringResource(header))
+                        SettingsGroup {
+                            entries.forEachIndexed { i, entry ->
+                                if (i > 0) GroupDivider()
+                                SettingsRow(
+                                    title = stringResource(entry.title),
+                                    subtitle = entry.subtitle?.let { stringResource(it) },
+                                    icon = entry.icon,
+                                    onClick = entry.onClick
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (version != null) {
+                item(key = "version") {
                     Text(
-                        text = subtitle,
+                        text = stringResource(R.string.settings_version, version),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        lineHeight = 14.sp,
-                        fontSize = 11.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.readableWidth().padding(top = Spacing.md)
                     )
                 }
             }

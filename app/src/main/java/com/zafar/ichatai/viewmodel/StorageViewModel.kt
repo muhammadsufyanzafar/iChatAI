@@ -160,6 +160,6 @@ class StorageViewModel @Inject constructor(
     }
 
     suspend fun getAllMessages() = withContext(Dispatchers.IO) {
-        database.chatDao().getAllMessages()
+        database.chatDao().getAllMessagesList()
     }
 }

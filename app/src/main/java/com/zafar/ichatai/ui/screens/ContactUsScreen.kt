@@ -1,9 +1,8 @@
 package com.zafar.ichatai.ui.screens
 
+import com.zafar.ichatai.ui.components.AppScaffold
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,10 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.zafar.ichatai.R
 import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,162 +36,136 @@ fun ContactUsScreen(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            stringResource(R.string.contact_us),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
+    AppScaffold(
+        title = stringResource(R.string.contact_us),
+        onBack = onBackClick
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)
+        ) {
+            // Get in Touch Section
+            item {
+                ContactSection(title = stringResource(R.string.get_in_touch)) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            // Live Chat
+                            ContactMethodItem(
+                                icon = Icons.Outlined.ChatBubbleOutline,
+                                title = stringResource(R.string.chat_whatsapp),
+                                subtitle = stringResource(R.string.chat_whatsapp_desc),
+                                actionLabel = stringResource(R.string.start_chat),
+                                isButton = true,
+                                onActionClick = {
+                                    startWhatsAppChat(context)
+                                }
+                            )
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                color = colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+
+                            // Email Support
+                            ContactMethodItem(
+                                icon = Icons.Outlined.Email,
+                                title = stringResource(R.string.email_support),
+                                subtitle = stringResource(R.string.email_support_desc),
+                                actionLabel = stringResource(R.string.compose_email),
+                                onActionClick = {
+                                    sendEmail(context)
+                                }
+                            )
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                color = colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+
+                            // Send Feedback
+                            ContactMethodItem(
+                                icon = Icons.Outlined.Feedback,
+                                title = stringResource(R.string.feedback),
+                                subtitle = stringResource(R.string.send_feedback_desc),
+                                actionLabel = stringResource(R.string.feedback),
+                                onActionClick = onNavigateToFeedback
+                            )
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                color = colorScheme.onSurface.copy(alpha = 0.08f)
+                            )
+
+                            // Official Website
+                            ContactMethodItem(
+                                icon = Icons.Outlined.Language,
+                                title = stringResource(R.string.official_website),
+                                subtitle = stringResource(R.string.visit_site_desc),
+                                actionLabel = stringResource(R.string.visit_site),
+                                onActionClick = {
+                                    openUrl(context, "https://ichatai-website.is-cool.dev/")
+                                }
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = colorScheme.onBackground
+                    }
+                }
+            }
+
+            // Follow Us Section
+            item {
+                ContactSection(title = stringResource(R.string.follow_us)) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp, horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Social Icons
+                            SocialIconButton(
+                                iconRes = R.drawable.twitter,
+                                hasWhiteBackground = true,
+                                onClick = { openUrl(context, "https://x.com/m_sufyan_zafar") }
+                            )
+                            SocialIconButton(
+                                iconRes = R.drawable.linkedin,
+                                onClick = { openUrl(context, "https://www.linkedin.com/in/muhammad-sufyan-zafar-pk/") }
+                            )
+                            SocialIconButton(
+                                iconRes = R.drawable.instagram,
+                                onClick = { openUrl(context, "https://www.instagram.com/muhammadsufyanzafar/") }
+                            )
+                            SocialIconButton(
+                                iconRes = R.drawable.github,
+                                hasWhiteBackground = true,
+                                onClick = { openUrl(context, "https://github.com/muhammadsufyanzafar") }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Footer FAQ link
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.faq_full),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.clickable { onNavigateToFAQ() }
                     )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp)
-            ) {
-                // Get in Touch Section
-                item {
-                    ContactSection(title = stringResource(R.string.get_in_touch)) {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                // Live Chat
-                                ContactMethodItem(
-                                    icon = Icons.Outlined.ChatBubbleOutline,
-                                    title = stringResource(R.string.chat_whatsapp),
-                                    subtitle = stringResource(R.string.chat_whatsapp_desc),
-                                    actionLabel = stringResource(R.string.start_chat),
-                                    isButton = true,
-                                    onActionClick = {
-                                        startWhatsAppChat(context)
-                                    }
-                                )
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    color = colorScheme.onSurface.copy(alpha = 0.08f)
-                                )
-
-                                // Email Support
-                                ContactMethodItem(
-                                    icon = Icons.Outlined.Email,
-                                    title = stringResource(R.string.email_support),
-                                    subtitle = stringResource(R.string.email_support_desc),
-                                    actionLabel = stringResource(R.string.compose_email),
-                                    onActionClick = {
-                                        sendEmail(context)
-                                    }
-                                )
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    color = colorScheme.onSurface.copy(alpha = 0.08f)
-                                )
-
-                                // Send Feedback
-                                ContactMethodItem(
-                                    icon = Icons.Outlined.Feedback,
-                                    title = stringResource(R.string.feedback),
-                                    subtitle = stringResource(R.string.send_feedback_desc),
-                                    actionLabel = stringResource(R.string.feedback),
-                                    onActionClick = onNavigateToFeedback
-                                )
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                    color = colorScheme.onSurface.copy(alpha = 0.08f)
-                                )
-
-                                // Official Website
-                                ContactMethodItem(
-                                    icon = Icons.Outlined.Language,
-                                    title = stringResource(R.string.official_website),
-                                    subtitle = stringResource(R.string.visit_site_desc),
-                                    actionLabel = stringResource(R.string.visit_site),
-                                    onActionClick = {
-                                        openUrl(context, "https://ichatai-website.is-cool.dev/")
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Follow Us Section
-                item {
-                    ContactSection(title = stringResource(R.string.follow_us)) {
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 24.dp, horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Social Icons
-                                SocialIconButton(
-                                    iconRes = R.drawable.twitter,
-                                    hasWhiteBackground = true,
-                                    onClick = { openUrl(context, "https://x.com/m_sufyan_zafar") }
-                                )
-                                SocialIconButton(
-                                    iconRes = R.drawable.linkedin,
-                                    onClick = { openUrl(context, "https://www.linkedin.com/in/muhammad-sufyan-zafar-pk/") }
-                                )
-                                SocialIconButton(
-                                    iconRes = R.drawable.instagram,
-                                    onClick = { openUrl(context, "https://www.instagram.com/muhammadsufyanzafar/") }
-                                )
-                                SocialIconButton(
-                                    iconRes = R.drawable.github,
-                                    hasWhiteBackground = true,
-                                    onClick = { openUrl(context, "https://github.com/muhammadsufyanzafar") }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Footer FAQ link
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.faq_full),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.clickable { onNavigateToFAQ() }
-                        )
-                    }
                 }
             }
         }
@@ -279,7 +249,7 @@ fun ContactMethodItem(
             ) {
                 Text(
                     text = actionLabel,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -293,7 +263,7 @@ fun ContactMethodItem(
             ) {
                 Text(
                     text = actionLabel,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     textDecoration = TextDecoration.Underline
                 )
@@ -330,36 +300,31 @@ fun SocialIconButton(
 }
 
 private fun startWhatsAppChat(context: Context) {
-    try {
-        val phoneNumber = "+923445054799"
-        val message = context.getString(R.string.whatsapp_chat_message)
-        val url = "https://wa.me/$phoneNumber?text=${Uri.encode(message)}"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        Toast.makeText(context, context.getString(R.string.whatsapp_not_installed), Toast.LENGTH_SHORT).show()
-    }
+    val phoneNumber = "+923445054799"
+    val message = context.getString(R.string.whatsapp_chat_message)
+    val url = "https://wa.me/$phoneNumber?text=${Uri.encode(message)}"
+    com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+        context = context,
+        url = url,
+        fallbackErrorMessage = context.getString(R.string.whatsapp_not_installed)
+    )
 }
 
 private fun sendEmail(context: Context) {
-    try {
-        val intent = Intent(Intent.ACTION_SENDTO).apply {
-            data = Uri.parse("mailto:sufyan.pk444@gmail.com")
-            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.email_subject))
-            putExtra(Intent.EXTRA_TEXT, context.getString(R.string.email_body))
-        }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.compose_email)))
-    } catch (_: Exception) {
-        Toast.makeText(context, context.getString(R.string.no_email_app), Toast.LENGTH_SHORT).show()
-    }
+    com.zafar.ichatai.utils.SafeIntentHelper.sendEmail(
+        context = context,
+        recipient = "sufyan.pk444@gmail.com",
+        subject = context.getString(R.string.email_subject),
+        body = context.getString(R.string.email_body),
+        chooserTitle = context.getString(R.string.compose_email),
+        fallbackErrorMessage = context.getString(R.string.no_email_app)
+    )
 }
 
-
 private fun openUrl(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        Toast.makeText(context, context.getString(R.string.unable_open_link), Toast.LENGTH_SHORT).show()
-    }
+    com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+        context = context,
+        url = url,
+        fallbackErrorMessage = context.getString(R.string.unable_open_link)
+    )
 }

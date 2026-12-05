@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings added with the v3 chat experience. Untranslated locales fall back to English. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Message actions -->
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_copy_code">Copy code</string>
+    <string name="action_share">Share</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_regenerate">Regenerate</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_stop">Stop generating</string>
+    <string name="action_send">Send message</string>
+    <string name="action_scroll_bottom">Scroll to latest message</string>
+    <string name="action_load_earlier">Load earlier messages</string>
+    <string name="action_try_model">Try %1$s</string>
+    <string name="action_more">More options</string>
+    <string name="action_open_menu">Open menu</string>
+    <string name="action_select_model">Select model</string>
+    <string name="copied_to_clipboard">Copied to clipboard</string>
+    <string name="share_message_title">Share message</string>
+    <string name="share_chat_title">Share conversation</string>
+
+    <!-- Message states -->
+    <string name="message_stopped">Stopped</string>
+    <string name="message_edit_title">Edit message</string>
+    <string name="message_edit_hint">Editing replaces the reply and everything after it.</string>
+    <string name="message_edit_send">Save &amp; resend</string>
+    <string name="generating">Generating…</string>
+    <string name="tokens_estimated">~%1$d tokens (est.)</string>
+    <string name="tokens_reported">%1$d tokens</string>
+    <string name="input_long_hint">Long message · ~%1$d tokens</string>
+    <string name="busy_generating">Please wait for the current reply or stop it first.</string>
+    <string name="switched_model">Switched to %1$s for this chat.</string>
+    <string name="image_count">%1$d image(s)</string>
+
+    <!-- Errors (shown on failed replies) -->
+    <string name="error_missing_api_key">The AI service isn\'t configured on this build.</string>
+    <string name="error_unauthorized">The AI service rejected the app\'s credentials. Please update iChatAI or try later.</string>
+    <string name="error_rate_limited">This free model is busy right now (rate limit). Wait a moment, retry, or try another model.</string>
+    <string name="error_daily_limit">Today’s free AI limit has been reached, for every free model. It resets daily at 00:00 UTC. Please try again later.</string>
+    <string name="error_provider_unavailable">The model provider is temporarily unavailable.</string>
+    <string name="error_model_unavailable">This model isn\'t available at the moment.</string>
+    <string name="error_context_too_long">This conversation is too long for the model. Start a new chat or switch to a model with a larger context.</string>
+    <string name="error_content_rejected">The provider declined this request.</string>
+    <string name="error_insufficient_credits">This model isn\'t available for free right now.</string>
+    <string name="error_empty_response">The model returned an empty answer.</string>
+    <string name="error_timeout">The request timed out.</string>
+    <string name="error_network">You seem to be offline. Check your connection.</string>
+    <string name="error_vision_not_supported">The selected model can\'t read images. Switch to a vision model.</string>
+    <string name="error_interrupted">The reply was interrupted.</string>
+    <string name="error_unknown">Something went wrong.</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">How can I help you today?</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_suggestions">Try asking</string>
+    <string name="suggest_explain_title">Explain a concept</string>
+    <string name="suggest_explain_prompt">Explain how large language models work, in simple terms, with one everyday analogy.</string>
+    <string name="suggest_write_title">Write an email</string>
+    <string name="suggest_write_prompt">Help me write a polite, concise email asking my manager for a day off next week.</string>
+    <string name="suggest_code_title">Debug code</string>
+    <string name="suggest_code_prompt">Review this code for bugs and suggest improvements:\n\n</string>
+    <string name="suggest_plan_title">Plan my week</string>
+    <string name="suggest_plan_prompt">Help me plan a productive week with time for work, exercise and rest.</string>
+    <string name="model_label">Model</string>
+    <string name="model_context">%1$s context</string>
+    <string name="model_vision">Vision</string>
+    <string name="model_free">Free</string>
+    <string name="model_unknown_limits">Limits unknown · conservative budget</string>
+
+    <!-- Chat options -->
+    <string name="chat_options">Chat options</string>
+    <string name="chat_rename">Rename</string>
+    <string name="chat_rename_title">Rename chat</string>
+    <string name="chat_pin">Pin</string>
+    <string name="chat_unpin">Unpin</string>
+    <string name="chat_archive">Archive</string>
+    <string name="chat_unarchive">Unarchive</string>
+    <string name="chat_export">Export / share</string>
+    <string name="chat_instructions">Chat instructions</string>
+    <string name="chat_instructions_hint">How should iChatAI behave in this chat?</string>
+    <string name="chat_memory_toggle">Use memory in this chat</string>
+    <string name="chat_delete">Delete chat</string>
+    <string name="chat_summary_active">Older messages are summarised to save tokens.</string>
+    <string name="archived_chats">Archived chats</string>
+    <string name="pinned">Pinned</string>
+    <string name="no_chats_yet">No conversations yet</string>
+
+    <!-- Memory -->
+    <string name="memory_title">Memory</string>
+    <string name="memory_subtitle">What iChatAI remembers about you</string>
+    <string name="memory_enabled">Use memory in chats</string>
+    <string name="memory_enabled_desc">iChatAI remembers useful facts you share (preferences, projects, standing instructions) and uses them when relevant. Sensitive information is never saved.</string>
+    <string name="memory_explicit_tip">Tip: start a message with “Remember that …” to save something explicitly.</string>
+    <string name="memory_empty">No memories yet</string>
+    <string name="memory_add">Add memory</string>
+    <string name="memory_edit">Edit memory</string>
+    <string name="memory_delete_all">Delete all memories</string>
+    <string name="memory_delete_all_msg">All saved memories will be permanently deleted and never sent to the AI again.</string>
+    <string name="memory_content_hint">e.g. I prefer answers with code examples in Kotlin</string>
+    <string name="memory_category">Category</string>
+    <string name="memory_cat_preference">Preference</string>
+    <string name="memory_cat_instruction">Instruction</string>
+    <string name="memory_cat_project">Project</string>
+    <string name="memory_cat_fact">Fact</string>
+    <string name="memory_cat_note">Note</string>
+    <string name="memory_auto">Auto</string>
+    <string name="memory_disabled_label">Disabled</string>
+
+    <!-- Usage -->
+    <string name="usage_title">Usage</string>
+    <string name="usage_subtitle">Requests and tokens</string>
+    <string name="usage_today">Today</string>
+    <string name="usage_week">Last 7 days</string>
+    <string name="usage_month">Last 30 days</string>
+    <string name="usage_requests">Requests</string>
+    <string name="usage_prompt_tokens">Input tokens</string>
+    <string name="usage_completion_tokens">Output tokens</string>
+    <string name="usage_by_model">By model (30 days)</string>
+    <string name="usage_errors">Failed requests (30 days)</string>
+    <string name="usage_estimate_note">Values marked “est.” are on-device estimates; others are reported by the provider. %1$d of %2$d requests are estimated.</string>
+    <string name="usage_empty">No usage recorded yet</string>
+
+    <!-- Personalisation -->
+    <string name="personalization">Personalization</string>
+    <string name="response_length">Response length</string>
+    <string name="response_concise">Concise</string>
+    <string name="response_balanced">Balanced</string>
+    <string name="response_detailed">Detailed</string>
+    <string name="custom_instructions">Custom instructions</string>
+    <string name="custom_instructions_hint">e.g. I\'m a Kotlin developer. Keep answers practical.</string>
+    <string name="custom_instructions_desc">Applied to every new message in every chat.</string>
+</resources>

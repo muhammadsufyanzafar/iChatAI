@@ -11,5 +11,6 @@
 /build
 /captures
 .externalNativeBuild
+/docs
 .cxx
 local.properties

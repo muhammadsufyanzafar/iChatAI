@@ -199,14 +199,11 @@ fun UpdatePromptDialog(
 
 private fun handleUpdateRedirect(context: Context, url: String) {
     if (url.isNotBlank()) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(context, "No browser setup found to open update link.", Toast.LENGTH_SHORT).show()
-        }
+        com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+            context = context,
+            url = url,
+            fallbackErrorMessage = "Unable to open update link."
+        )
     } else {
         Toast.makeText(context, "Download link is unavailable.", Toast.LENGTH_SHORT).show()
     }

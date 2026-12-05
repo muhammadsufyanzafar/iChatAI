@@ -10,17 +10,30 @@ plugins {
     alias(libs.plugins.firebaseCrashlytics)
 }
 
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     signingConfigs {
-        getByName("debug") {
-            storeFile =
-                file("C:\\Users\\user\\Desktop\\Imp\\Android Studio Projects\\Key Database\\ichatai")
-            storePassword = "03446177876"
-            keyAlias = "key0"
-            keyPassword = "03446177876"
+        create("release") {
+            val storeFilePath = localProperties.getProperty("RELEASE_STORE_FILE")
+                ?: System.getenv("RELEASE_STORE_FILE")
+            if (!storeFilePath.isNullOrBlank()) {
+                storeFile = file(storeFilePath)
+                storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
+                    ?: System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+                keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
+                    ?: System.getenv("RELEASE_KEY_ALIAS") ?: ""
+                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD")
+                    ?: System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+            }
         }
     }
-    namespace = "com.zafar.ichatai" // Update with your actual namespace/package
+    namespace = "com.zafar.ichatai"
     compileSdk = 34
 
     defaultConfig {
@@ -30,11 +43,6 @@ android {
         versionCode = 2
         versionName = "2.0"
 
-        val localProperties = Properties()
-        val localPropertiesFile = rootProject.file("local.properties")
-        if (localPropertiesFile.exists()) {
-            localProperties.load(localPropertiesFile.inputStream())
-        }
         val apiKey = localProperties.getProperty("OPENROUTER_API_KEY") ?: ""
         val githubToken = localProperties.getProperty("GITHUB_TOKEN") ?: ""
         val githubOwner = localProperties.getProperty("GITHUB_OWNER") ?: ""
@@ -59,20 +67,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
-
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning?.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
     }
     buildFeatures {
         compose = true
@@ -87,6 +93,27 @@ android {
             excludes += "/META-INF/INDEX.LIST"
         }
     }
+    testOptions {
+        // Robolectric needs merged resources/assets; unit tests run on the JVM (no device needed).
+        unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets {
+        // Exported Room schemas, read by MigrationTestHelper. Robolectric only sees the tested variant's
+        // assets, so they are added to debug (debug APK only; release builds do not contain them).
+        getByName("debug").assets.srcDir("$projectDir/schemas")
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+ksp {
+    // Room schema history (used by migration tests; never delete old schema files)
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -147,6 +174,14 @@ dependencies {
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockwebserver)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

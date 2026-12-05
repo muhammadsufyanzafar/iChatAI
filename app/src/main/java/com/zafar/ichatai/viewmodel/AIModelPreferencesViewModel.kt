@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.zafar.ichatai.ai.ResponseLength
 
 @HiltViewModel
 class AIModelPreferencesViewModel @Inject constructor(
@@ -34,6 +35,12 @@ class AIModelPreferencesViewModel @Inject constructor(
 
     private val _temperature = MutableStateFlow(userPreferences.getTemperature())
     val temperature: StateFlow<Float> = _temperature.asStateFlow()
+
+    private val _responseLength = MutableStateFlow(userPreferences.responseLength)
+    val responseLength: StateFlow<ResponseLength> = _responseLength.asStateFlow()
+
+    private val _customInstructions = MutableStateFlow(userPreferences.customInstructions.orEmpty())
+    val customInstructions: StateFlow<String> = _customInstructions.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -70,8 +77,23 @@ class AIModelPreferencesViewModel @Inject constructor(
         userPreferences.setSelectedModelId(modelId)
     }
 
+    fun setResponseLength(length: ResponseLength) {
+        _responseLength.value = length
+        userPreferences.setResponseLength(length)
+    }
+
+    fun setCustomInstructions(text: String) {
+        val value = text.trim().take(MAX_INSTRUCTIONS)
+        _customInstructions.value = value
+        userPreferences.setCustomInstructions(value.ifBlank { null })
+    }
+
     fun setTemperature(temp: Float) {
         _temperature.value = temp
         userPreferences.setTemperature(temp)
+    }
+
+    private companion object {
+        const val MAX_INSTRUCTIONS = 1_500
     }
 }

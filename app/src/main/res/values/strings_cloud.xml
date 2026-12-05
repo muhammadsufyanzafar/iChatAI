@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloud backup and shared redesign strings. Untranslated locales fall back to English. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="cloud_title">Cloud backup</string>
+    <string name="cloud_connect_title">Back up to Google Drive</string>
+    <string name="cloud_connect_body">Keep your chats, memories, prompts and settings safe, and bring them to a new phone in seconds.</string>
+    <string name="cloud_benefit_private_title">Private by design</string>
+    <string name="cloud_benefit_private_body">Stored in a hidden app folder in your Drive. iChatAI can’t see your other files.</string>
+    <string name="cloud_benefit_merge_title">Never overwrites</string>
+    <string name="cloud_benefit_merge_body">Restoring only adds what’s missing. Chats already on this device are kept.</string>
+    <string name="cloud_benefit_auto_title">Automatic</string>
+    <string name="cloud_benefit_auto_body">Optional daily or weekly backups while you’re on Wi‑Fi.</string>
+    <string name="cloud_connect_button">Connect Google account</string>
+    <string name="cloud_permission_title">Drive access needed</string>
+    <string name="cloud_permission_body">Allow iChatAI to use its private app folder in your Google Drive to store backups.</string>
+    <string name="cloud_permission_button">Allow access</string>
+
+    <string name="cloud_status_protected">Backed up</string>
+    <string name="cloud_status_none">Not backed up</string>
+    <string name="cloud_status_working">Working…</string>
+    <string name="cloud_last_backup">Last backup</string>
+    <string name="cloud_never">Never</string>
+    <string name="cloud_size">Size</string>
+    <string name="cloud_device">Device</string>
+    <string name="cloud_this_device">This device</string>
+    <string name="cloud_contents">Contents</string>
+    <string name="cloud_contents_value">%1$d chats · %2$d messages</string>
+    <string name="cloud_info_unavailable">Couldn’t reach Google Drive.</string>
+    <string name="cloud_no_backup_yet">No backup in this account yet. Back up now to protect your chats.</string>
+    <string name="cloud_backup_now">Back up now</string>
+    <string name="cloud_restore">Restore</string>
+
+    <string name="cloud_stage_starting">Starting…</string>
+    <string name="cloud_stage_checking">Checking your cloud backup…</string>
+    <string name="cloud_stage_merging">Merging chats from your other device…</string>
+    <string name="cloud_stage_preparing">Preparing your data…</string>
+    <string name="cloud_stage_uploading">Uploading to Google Drive…</string>
+    <string name="cloud_stage_downloading">Downloading backup…</string>
+    <string name="cloud_stage_verifying">Verifying backup integrity…</string>
+    <string name="cloud_stage_restoring">Restoring to this device…</string>
+    <string name="cloud_stage_deleting">Deleting cloud backup…</string>
+
+    <string name="cloud_section_auto">Automatic backup</string>
+    <string name="cloud_auto_title">Back up automatically</string>
+    <string name="cloud_auto_subtitle">Runs in the background when the battery isn’t low</string>
+    <string name="cloud_frequency">Frequency</string>
+    <string name="cloud_daily">Daily</string>
+    <string name="cloud_weekly">Weekly</string>
+    <string name="cloud_wifi_only">Wi‑Fi only</string>
+    <string name="cloud_wifi_only_subtitle">Don’t use mobile data for automatic backups</string>
+
+    <string name="cloud_section_include">Include in backup</string>
+    <string name="cloud_include_chats">Chats and memories</string>
+    <string name="cloud_include_chats_sub">Conversations, summaries and long-term memory</string>
+    <string name="cloud_include_prompts">Saved prompts</string>
+    <string name="cloud_include_prompts_sub">Prompts and folders</string>
+    <string name="cloud_include_settings">Settings and profile</string>
+    <string name="cloud_include_settings_sub">Theme, model, language and profile photo</string>
+    <string name="cloud_include_nothing">Select at least one item to back up.</string>
+
+    <string name="cloud_section_manage">Manage</string>
+    <string name="cloud_delete">Delete cloud backup</string>
+    <string name="cloud_delete_sub">Removes the backup from Google Drive. Chats on this device aren’t affected.</string>
+    <string name="cloud_disconnect">Disconnect account</string>
+    <string name="cloud_disconnect_sub">Stops automatic backups. Your cloud backup is kept.</string>
+    <string name="cloud_diagnostics">Diagnostics</string>
+    <string name="cloud_diagnostics_sub">Technical log for troubleshooting</string>
+    <string name="cloud_clear_log">Clear log</string>
+    <string name="cloud_copy_log">Copy log</string>
+    <string name="cloud_privacy_note">Backups live in your own Google Drive, in a hidden folder only iChatAI can open. They use your Drive storage but don’t appear among your files.</string>
+
+    <string name="cloud_restore_title">Restore from cloud?</string>
+    <string name="cloud_restore_body">Chats, prompts and memories from the backup will be added to this device. Nothing here is deleted. Settings from the backup will replace your current ones.</string>
+    <string name="cloud_delete_title">Delete cloud backup?</string>
+    <string name="cloud_delete_body">The backup will be permanently removed from Google Drive. This can’t be undone.</string>
+    <string name="cloud_disconnect_title">Disconnect Google account?</string>
+    <string name="cloud_disconnect_body">Automatic backups will stop. Your existing backup stays in Google Drive.</string>
+    <string name="cloud_disconnect_confirm">Disconnect</string>
+    <string name="cloud_conflict_title">Newer backup from another device</string>
+    <string name="cloud_conflict_body">%1$s backed up %2$s. How do you want to continue?</string>
+    <string name="cloud_conflict_merge">Merge, then back up</string>
+    <string name="cloud_conflict_merge_sub">Recommended. Adds that device’s chats here first, so nothing is lost.</string>
+    <string name="cloud_conflict_replace">Replace cloud backup</string>
+    <string name="cloud_conflict_replace_sub">Uploads only this device’s data. Chats that exist only on the other device are removed from the cloud.</string>
+
+    <string name="cloud_backup_done">Backup complete</string>
+    <string name="cloud_restore_done">Restored %1$d chats, %2$d prompts and %3$d memories</string>
+    <string name="cloud_restore_nothing">Everything in the backup is already on this device</string>
+    <string name="cloud_deleted">Cloud backup deleted</string>
+    <string name="cloud_signed_out">Google account disconnected</string>
+    <string name="cloud_signin_failed">Google sign-in failed (code %1$d). Check your connection and try again.</string>
+    <string name="cloud_fail_network">Can’t reach Google Drive. Check your internet connection and try again.</string>
+    <string name="cloud_fail_permission">Google Drive access was denied. Reconnect your account.</string>
+    <string name="cloud_fail_no_backup">There’s no backup in this Google account yet.</string>
+    <string name="cloud_fail_integrity">The backup failed its integrity check, so nothing was restored.</string>
+    <string name="cloud_fail_other">Something went wrong. Details are in Diagnostics.</string>
+    <string name="cloud_consent_granted">Access granted. Please try again.</string>
+
+    <string name="accent_dynamic">Dynamic (Material You)</string>
+    <string name="appearance_preview">Preview</string>
+    <string name="appearance_preview_user">Can you explain black holes simply?</string>
+    <string name="appearance_preview_ai">Sure! A black hole is a place where gravity is so strong that not even light can escape.</string>
+    <string name="settings_section_ai">AI &amp; memory</string>
+    <string name="settings_version">iChatAI version %1$s</string>
+    <string name="quiet_hours_summary">Silenced every day from %1$s to %2$s</string>
+    <string name="credits_watch">Watch</string>
+    <string name="credits_history_empty">No credits earned yet. Check in daily or watch a short ad to earn some.</string>
+    <string name="subscription_coming_soon_body">Pro plans aren’t available yet. Until then, earn free credits every day with check-ins and short ads.</string>
+    <string name="history_star">Add to favorites</string>
+    <string name="history_more_options">More options</string>
+    <string name="history_sort">Sort</string>
+    <string name="history_clear_search">Clear search</string>
+    <string name="history_archived_snack">Chat archived</string>
+    <string name="history_unarchived_snack">Chat moved back to history</string>
+    <string name="history_undo">Undo</string>
+    <string name="history_empty_title">No conversations yet</string>
+    <string name="history_empty_msg">Chats you start will appear here.</string>
+    <string name="history_no_results">Nothing matches “%1$s”</string>
+    <string name="archived_empty_title">No archived chats</string>
+    <string name="archived_empty_msg">Swipe a chat left in History to archive it. Archived chats keep all their messages.</string>
+    <string name="favorites_empty_msg">Tap the star on any chat to keep it here.</string>
+    <string name="favorites_pin_top">Pin to top</string>
+    <string name="favorites_unpin_top">Unpin from top</string>
+    <string name="splash_connecting">Preparing AI models…</string>
+    <string name="splash_ready">Ready</string>
+    <string name="splash_offline">Offline – using saved settings</string>
+    <string name="splash_by" translatable="false">by Muhammad Sufyan Zafar</string>
+    <string name="profile_remove_photo">Remove photo</string>
+    <string name="profile_view_photo">View photo</string>
+    <string name="profile_no_email">No email added</string>
+    <string name="profile_personal_info">Personal info</string>
+    <string name="profile_local_note">Your profile is stored on this device and is only uploaded if you include settings in a cloud backup.</string>
+    <string name="profile_danger_zone">Danger zone</string>
+    <string name="profile_delete_sub">Erase all chats, memories, prompts and settings from this device</string>
+    <string name="profile_name_required">Name can’t be empty</string>
+</resources>

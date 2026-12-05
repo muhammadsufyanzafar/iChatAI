@@ -1,9 +1,7 @@
 package com.zafar.ichatai.ui.screens
 
-import android.Manifest
-import android.content.pm.PackageManager
+import com.zafar.ichatai.ui.components.AppScaffold
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,9 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.AddAPhoto
@@ -53,10 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,19 +60,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
 import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
 import com.zafar.ichatai.viewmodel.FeedbackViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -124,84 +113,49 @@ fun FeedbackScreen(
     )
 
     val checkAndLaunchGallery = {
-        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_IMAGES
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-        val permissionCheckResult = ContextCompat.checkSelfPermission(context, permission)
-        if (permissionCheckResult == PackageManager.PERMISSION_GRANTED) {
-            launcher.launch("image/*")
-        } else {
-            permissionLauncher.launch(permission)
-        }
+        // System document/photo picker does not require READ_MEDIA_IMAGES or READ_EXTERNAL_STORAGE
+        launcher.launch("image/*")
     }
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.send_feedback),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onBackground
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent
-                    )
-                )
-            },
-            containerColor = Color.Transparent,
-            bottomBar = {
-                FeedbackBottomBar(
-                    isSubmitting = uiState.isSubmitting,
-                    enabled = uiState.description.isNotBlank(),
-                    onSubmit = { viewModel.submitFeedback() }
-                )
-            }
-        ) { paddingValues: PaddingValues ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
-                FeedbackHeader()
+    AppScaffold(
+        title = stringResource(R.string.send_feedback),
+        onBack = onBackClick,
+        bottomBar = {
+            FeedbackBottomBar(
+                isSubmitting = uiState.isSubmitting,
+                enabled = uiState.description.isNotBlank(),
+                onSubmit = { viewModel.submitFeedback() }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            FeedbackHeader()
 
-                CategorySection(
-                    categories = viewModel.categories,
-                    selectedCategory = uiState.selectedCategory,
-                    onCategorySelected = { viewModel.onCategorySelected(it) }
-                )
+            CategorySection(
+                categories = viewModel.categories,
+                selectedCategory = uiState.selectedCategory,
+                onCategorySelected = { viewModel.onCategorySelected(it) }
+            )
 
-                DescriptionSection(
-                    description = uiState.description,
-                    onDescriptionChanged = { viewModel.onDescriptionChanged(it) }
-                )
+            DescriptionSection(
+                description = uiState.description,
+                onDescriptionChanged = { viewModel.onDescriptionChanged(it) }
+            )
 
-                ScreenshotSection(
-                    screenshots = uiState.attachedScreenshots,
-                    onRemoveScreenshot = { viewModel.removeScreenshot(it) },
-                    onAddMoreClick = { checkAndLaunchGallery() }
-                )
+            ScreenshotSection(
+                screenshots = uiState.attachedScreenshots,
+                onRemoveScreenshot = { viewModel.removeScreenshot(it) },
+                onAddMoreClick = { checkAndLaunchGallery() }
+            )
 
-                Spacer(modifier = Modifier.height(80.dp))
-            }
+            Spacer(modifier = Modifier.height(80.dp))
         }
     }
 }
@@ -249,7 +203,7 @@ fun FeedbackBottomBar(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isSubmitting) stringResource(R.string.submitting) else stringResource(R.string.submit_feedback),
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Bold
                 )
             }

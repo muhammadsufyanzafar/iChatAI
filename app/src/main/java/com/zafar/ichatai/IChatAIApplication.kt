@@ -60,7 +60,8 @@ class IChatAIApplication : Application(), Configuration.Provider {
             }
         }
         
-        crashlytics.setUserId(userPreferences.getUserEmail().ifBlank { "Anonymous_${userPreferences.getUserName()}" })
+        // Use an anonymous per-install ID rather than PII (email/name) for Crashlytics
+        crashlytics.setUserId("anon_${userPreferences.getDeviceId().take(12)}")
     }
 
     override val workManagerConfiguration: Configuration

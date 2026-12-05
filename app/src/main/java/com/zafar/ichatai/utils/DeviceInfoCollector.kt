@@ -26,7 +26,7 @@ object DeviceInfoCollector {
         sb.append("| :--- | :--- |\n")
         sb.append("| Version Name | ${com.zafar.ichatai.BuildConfig.VERSION_NAME} |\n")
         sb.append("| Version Code | ${com.zafar.ichatai.BuildConfig.VERSION_CODE} |\n")
-        sb.append("| Environment | PRODUCTION |\n\n")
+        sb.append("| Environment | ${if (com.zafar.ichatai.BuildConfig.DEBUG) "DEBUG" else "RELEASE"} |\n\n")
 
         sb.append("### Device & OS\n")
         sb.append("| Property | Value |\n")
@@ -57,10 +57,10 @@ object DeviceInfoCollector {
         }
         val level: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val batteryPct = level * 100 / scale.toFloat()
+        val batteryPct = if (level >= 0 && scale > 0) level * 100f / scale.toFloat() else -1f
         val status: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-        sb.append("| Level | ${String.format(Locale.US, "%.0f", batteryPct)}% |\n")
+        sb.append("| Level | ${if (batteryPct >= 0f) "${String.format(Locale.US, "%.0f", batteryPct)}%" else "Unknown"} |\n")
         sb.append("| Charging | $isCharging |\n\n")
 
         sb.append("### Network\n")
@@ -90,11 +90,10 @@ object DeviceInfoCollector {
         sb.append("| Region | ${currentLocale.displayCountry} (${currentLocale.country}) |\n")
         sb.append("| Timezone | ${TimeZone.getDefault().id} (${TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT)}) |\n\n")
 
-        sb.append("### User & Session\n")
+        sb.append("### Session\n")
         sb.append("| Property | Value |\n")
         sb.append("| :--- | :--- |\n")
-        sb.append("| User ID | ${userPreferences.getUserEmail().ifBlank { "Anonymous" }} |\n")
-        sb.append("| User Name | ${userPreferences.getUserName()} |\n")
+        sb.append("| Anonymous ID | ${userPreferences.getDeviceId().take(8)} |\n")
         sb.append("| Session Duration | ${SessionManager.getSessionDurationFormatted()} |\n\n")
 
         sb.append("### Submission Details\n")
@@ -134,7 +133,7 @@ object DeviceInfoCollector {
         }
         val level: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale: Int = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        keys["battery_pct"] = level * 100 / scale.toFloat()
+        keys["battery_pct"] = if (level >= 0 && scale > 0) level * 100f / scale.toFloat() else -1f
 
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = connectivityManager.activeNetwork
@@ -142,8 +141,6 @@ object DeviceInfoCollector {
         keys["network_active"] = network != null
         keys["vpn_active"] = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ?: false
 
-        keys["user_email"] = userPreferences.getUserEmail()
-        keys["user_name"] = userPreferences.getUserName()
         keys["session_duration"] = SessionManager.getSessionDurationFormatted()
         keys["navigation_trail"] = NavigationTracker.getTrail()
 

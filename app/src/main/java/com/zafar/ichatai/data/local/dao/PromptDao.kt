@@ -19,7 +19,8 @@ interface PromptDao {
     """)
     fun getAllFoldersWithCount(): Flow<List<PromptFolderWithCount>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // ABORT, not REPLACE: REPLACE deletes the folder row first and ON DELETE CASCADE would wipe its prompts.
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertFolder(folder: PromptFolderEntity): Long
 
     @Update

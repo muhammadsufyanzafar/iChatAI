@@ -1,5 +1,7 @@
 package com.zafar.ichatai.ui.screens
 
+import androidx.activity.compose.BackHandler
+import com.zafar.ichatai.ui.components.AppScaffold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -45,11 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,14 +64,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.data.local.entity.PromptFolderEntity
 import com.zafar.ichatai.data.local.entity.PromptFolderWithCount
 import com.zafar.ichatai.data.local.entity.SavedPromptEntity
 import com.zafar.ichatai.R
 import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
 import com.zafar.ichatai.viewmodel.PromptSortOrder
 import com.zafar.ichatai.viewmodel.PromptViewModel
 
@@ -101,165 +97,138 @@ fun SavedPromptsScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var itemToDelete by remember { mutableStateOf<Any?>(null) }
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { 
-                        Text(
-                            selectedFolder?.name ?: stringResource(R.string.saved_prompts), 
-                            fontWeight = FontWeight.Bold, 
-                            fontSize = 24.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        ) 
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            if (selectedFolderId != null) {
-                                promptViewModel.selectFolder(null)
-                            } else {
-                                onBackClick()
-                            }
-                        }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                        }
-                    },
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(Icons.Rounded.FilterList, contentDescription = stringResource(R.string.browse_categories))
-                            }
-                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                                PromptSortOrder.entries.forEach { order ->
-                                    val label = when (order) {
-                                        PromptSortOrder.NEWEST -> stringResource(R.string.sort_newest)
-                                        PromptSortOrder.ALPHABETICAL -> stringResource(R.string.sort_alphabetical)
-                                        PromptSortOrder.MOST_USED -> stringResource(R.string.sort_most_used)
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        onClick = {
-                                            promptViewModel.onSortOrderChange(order)
-                                            showSortMenu = false
-                                        },
-                                        trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
-                                    )
-                                }
-                            }
-                        }
-                        if (selectedFolderId == null) {
-                            IconButton(onClick = { showAddFolderDialog = true }) {
-                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.new_folder))
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = MaterialTheme.colorScheme.onBackground
-                    )
-                )
-            },
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = { showAddPromptDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = CircleShape
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_prompt))
-                }
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { promptViewModel.onSearchQueryChange(it) },
-                    placeholder = { Text(stringResource(R.string.search_prompts), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
-                    )
-                )
+    BackHandler(enabled = selectedFolderId != null) { promptViewModel.selectFolder(null) }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)
-                ) {
-                    if (selectedFolderId == null) {
-                        if (folders.isNotEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.my_folders),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(vertical = 8.dp)
-                                )
+    AppScaffold(
+        title = selectedFolder?.name ?: stringResource(R.string.saved_prompts),
+        onBack = { if (selectedFolderId != null) promptViewModel.selectFolder(null) else onBackClick() },
+        actions = {
+                Box {
+                    IconButton(onClick = { showSortMenu = true }) {
+                        Icon(Icons.Rounded.FilterList, contentDescription = stringResource(R.string.browse_categories))
+                    }
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                        PromptSortOrder.entries.forEach { order ->
+                            val label = when (order) {
+                                PromptSortOrder.NEWEST -> stringResource(R.string.sort_newest)
+                                PromptSortOrder.ALPHABETICAL -> stringResource(R.string.sort_alphabetical)
+                                PromptSortOrder.MOST_USED -> stringResource(R.string.sort_most_used)
                             }
-                            items(folders) { folderWithCount ->
-                                FolderItem(
-                                    folderWithCount = folderWithCount,
-                                    onEdit = { editingFolder = folderWithCount.folder },
-                                    onDelete = { itemToDelete = folderWithCount.folder },
-                                    onClick = { promptViewModel.selectFolder(folderWithCount.folder.id) }
-                                )
-                            }
-                        }
-
-                        item {
-                            Text(
-                                stringResource(R.string.recent_individual_prompts),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    promptViewModel.onSortOrderChange(order)
+                                    showSortMenu = false
+                                },
+                                trailingIcon = { if (sortOrder == order) Icon(Icons.Default.Check, null) }
                             )
                         }
-                    } else {
+                    }
+                }
+                if (selectedFolderId == null) {
+                    IconButton(onClick = { showAddFolderDialog = true }) {
+                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.new_folder))
+                    }
+                }
+            },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showAddPromptDialog = true },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = CircleShape
+            ) {
+                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.new_prompt))
+            }
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            // Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { promptViewModel.onSearchQueryChange(it) },
+                placeholder = { Text(stringResource(R.string.search_prompts), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
+                )
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)
+            ) {
+                if (selectedFolderId == null) {
+                    if (folders.isNotEmpty()) {
                         item {
                             Text(
-                                stringResource(R.string.prompts_in_folder, selectedFolder?.name ?: ""),
+                                stringResource(R.string.my_folders),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                         }
+                        items(folders) { folderWithCount ->
+                            FolderItem(
+                                folderWithCount = folderWithCount,
+                                onEdit = { editingFolder = folderWithCount.folder },
+                                onDelete = { itemToDelete = folderWithCount.folder },
+                                onClick = { promptViewModel.selectFolder(folderWithCount.folder.id) }
+                            )
+                        }
                     }
 
-                    items(individualPrompts) { prompt ->
-                        PromptItem(
-                            prompt = prompt,
-                            onEdit = { editingPrompt = prompt },
-                            onDelete = { itemToDelete = prompt },
-                            onClick = {
-                                promptViewModel.updatePromptUsage(prompt.id)
-                                onPromptClick(prompt.content)
-                            }
+                    item {
+                        Text(
+                            stringResource(R.string.recent_individual_prompts),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
                         )
                     }
+                } else {
+                    item {
+                        Text(
+                            stringResource(R.string.prompts_in_folder, selectedFolder?.name ?: ""),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
 
-                    if (individualPrompts.isEmpty() && selectedFolderId != null) {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                Text(stringResource(R.string.no_prompts_in_folder), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                items(individualPrompts) { prompt ->
+                    PromptItem(
+                        prompt = prompt,
+                        onEdit = { editingPrompt = prompt },
+                        onDelete = { itemToDelete = prompt },
+                        onClick = {
+                            promptViewModel.updatePromptUsage(prompt.id)
+                            onPromptClick(prompt.content)
+                        }
+                    )
+                }
+
+                if (individualPrompts.isEmpty() && selectedFolderId != null) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.no_prompts_in_folder), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -336,7 +305,7 @@ fun SavedPromptsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(stringResource(R.string.delete), color = Color.White)
+                    Text(stringResource(R.string.delete))
                 }
             },
             dismissButton = {
@@ -378,12 +347,12 @@ fun FolderItem(
                 Text(
                     text = folderWithCount.folder.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = stringResource(R.string.prompts_count, folderWithCount.promptCount),
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -423,7 +392,7 @@ fun PromptItem(
                 Text(
                     text = prompt.title,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -434,7 +403,7 @@ fun PromptItem(
                         formatTime(prompt.lastUsed, context), 
                         prompt.tag ?: stringResource(R.string.general)
                     ),
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -464,7 +433,7 @@ fun PromptActionIcon(icon: ImageVector, label: String, onClick: () -> Unit, isDe
         )
         Text(
             text = label,
-            fontSize = 9.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = if (isDelete) MaterialTheme.colorScheme.error.copy(alpha = 0.8f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
         )
     }
@@ -575,7 +544,7 @@ fun FolderSelectRow(name: String, isSelected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(selected = isSelected, onClick = onClick)
-        Text(name, modifier = Modifier.padding(start = 8.dp), fontSize = 14.sp)
+        Text(name, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

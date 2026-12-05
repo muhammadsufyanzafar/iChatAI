@@ -1,8 +1,7 @@
 package com.zafar.ichatai.ui.screens
 
+import com.zafar.ichatai.ui.components.AppScaffold
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Email
@@ -20,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -28,12 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
 import com.zafar.ichatai.model.UpdateInfo
 import com.zafar.ichatai.ui.components.GlassCard
-import com.zafar.ichatai.ui.components.GlowBackground
 import com.zafar.ichatai.viewmodel.UpdateUIState
 import com.zafar.ichatai.viewmodel.UpdateViewModel
 import dev.jeziellago.compose.markdowntext.MarkdownText
@@ -66,209 +61,183 @@ fun AboutScreen(
         }
     }
 
-    GlowBackground {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            stringResource(R.string.about_ichatai),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBackClick) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                tint = colorScheme.onBackground
+    AppScaffold(
+        title = stringResource(R.string.about_ichatai),
+        onBack = onBackClick
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(top = 20.dp, bottom = 40.dp)
+        ) {
+            // App Logo and Title
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(vertical = 10.dp)
+                ) {
+                    GlassCard(
+                        modifier = Modifier.size(120.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(32.dp),
+                        borderAlpha = 0.2f
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ichatai_icon),
+                                contentDescription = "App Logo",
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(RoundedCornerShape(25.dp))
                             )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = colorScheme.onBackground
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black,
+                        color = colorScheme.onBackground
                     )
-                )
-            },
-            containerColor = Color.Transparent
-        ) { paddingValues ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(top = 20.dp, bottom = 40.dp)
-            ) {
-                // App Logo and Title
-                item {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    ) {
-                        GlassCard(
-                            modifier = Modifier.size(120.dp),
-                            containerColor = Color.White.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(32.dp),
-                            borderAlpha = 0.2f
+                }
+            }
+
+            // Info Section
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ichatai_icon),
-                                    contentDescription = "App Logo",
-                                    modifier = Modifier
-                                        .size(80.dp)
-                                        .clip(RoundedCornerShape(25.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.app_version),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.version_text),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurface.copy(alpha = 0.7f)
                                 )
                             }
+                            Button(
+                                onClick = { updateViewModel.checkForUpdates() },
+                                enabled = updateState !is UpdateUIState.Checking,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colorScheme.primary.copy(alpha = 0.1f),
+                                    contentColor = colorScheme.primary
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                if (updateState is UpdateUIState.Checking) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = colorScheme.primary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Text(stringResource(R.string.check_updates), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black,
-                            color = colorScheme.onBackground
+                        
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 16.dp),
+                            color = colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+
+                        AboutLinkItem(
+                            title = stringResource(R.string.release_notes),
+                            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            onClick = { showReleaseNotes = true }
                         )
                     }
                 }
+            }
 
-                // Info Section
-                item {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.app_version),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.version_text),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colorScheme.onSurface.copy(alpha = 0.7f)
-                                    )
-                                }
-                                Button(
-                                    onClick = { updateViewModel.checkForUpdates() },
-                                    enabled = updateState !is UpdateUIState.Checking,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colorScheme.primary.copy(alpha = 0.1f),
-                                        contentColor = colorScheme.primary
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(32.dp)
-                                ) {
-                                    if (updateState is UpdateUIState.Checking) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            color = colorScheme.primary,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Text(stringResource(R.string.check_updates), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+            // Developer & Support Section
+            item {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        AboutInfoRow(label = stringResource(R.string.developer), value = stringResource(R.string.developer_name))
+                        
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+
+                        AboutLinkItem(
+                            title = stringResource(R.string.website),
+                            subtitle = "muhammadsufyanzafar.github.io",
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            onClick = {
+                                openUrl(context, "https://muhammadsufyanzafar.github.io/portfolio")
                             }
-                            
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 16.dp),
-                                color = colorScheme.onSurface.copy(alpha = 0.08f)
-                            )
+                        )
 
-                            AboutLinkItem(
-                                title = stringResource(R.string.release_notes),
-                                icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                onClick = { showReleaseNotes = true }
-                            )
-                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+
+                        AboutLinkItem(
+                            title = stringResource(R.string.support_email),
+                            subtitle = "sufyan.pk444@gmail.com",
+                            icon = Icons.Default.Email,
+                            onClick = {
+                                sendEmail(context)
+                            }
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+
+                        AboutLinkItem(
+                            title = stringResource(R.string.privacy_policy),
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            onClick = onNavigateToPrivacy
+                        )
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = colorScheme.onSurface.copy(alpha = 0.08f)
+                        )
+
+                        AboutLinkItem(
+                            title = stringResource(R.string.terms_of_service),
+                            icon = Icons.AutoMirrored.Filled.OpenInNew,
+                            onClick = onNavigateToTerms
+                        )
                     }
                 }
+            }
 
-                // Developer & Support Section
-                item {
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            AboutInfoRow(label = stringResource(R.string.developer), value = stringResource(R.string.developer_name))
-                            
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colorScheme.onSurface.copy(alpha = 0.08f)
-                            )
-
-                            AboutLinkItem(
-                                title = stringResource(R.string.website),
-                                subtitle = "muhammadsufyanzafar.github.io",
-                                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                onClick = {
-                                    openUrl(context, "https://muhammadsufyanzafar.github.io/portfolio")
-                                }
-                            )
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colorScheme.onSurface.copy(alpha = 0.08f)
-                            )
-
-                            AboutLinkItem(
-                                title = stringResource(R.string.support_email),
-                                subtitle = "sufyan.pk444@gmail.com",
-                                icon = Icons.Default.Email,
-                                onClick = {
-                                    sendEmail(context)
-                                }
-                            )
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colorScheme.onSurface.copy(alpha = 0.08f)
-                            )
-
-                            AboutLinkItem(
-                                title = stringResource(R.string.privacy_policy),
-                                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                onClick = onNavigateToPrivacy
-                            )
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 12.dp),
-                                color = colorScheme.onSurface.copy(alpha = 0.08f)
-                            )
-
-                            AboutLinkItem(
-                                title = stringResource(R.string.terms_of_service),
-                                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                onClick = onNavigateToTerms
-                            )
-                        }
-                    }
-                }
-
-                // Footer
-                item {
-                    Text(
-                        text = stringResource(R.string.copyright_format, stringResource(R.string.developer_name)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onBackground.copy(alpha = 0.5f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 20.dp)
-                    )
-                }
+            // Footer
+            item {
+                Text(
+                    text = stringResource(R.string.copyright_format, stringResource(R.string.developer_name)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onBackground.copy(alpha = 0.5f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp)
+                )
             }
         }
     }
@@ -294,7 +263,7 @@ fun UpdateDialog(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
-    AlertDialog(
+    BasicAlertDialog(
         onDismissRequest = { if (!updateInfo.isForceUpdate) onDismiss() },
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
@@ -477,7 +446,7 @@ fun ReleaseNotesDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     
-    AlertDialog(
+    BasicAlertDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.padding(24.dp),
@@ -550,23 +519,20 @@ fun ReleaseNotesDialog(onDismiss: () -> Unit) {
 }
 
 private fun openUrl(context: Context, url: String) {
-    try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        // Handle error
-    }
+    com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+        context = context,
+        url = url,
+        fallbackErrorMessage = context.getString(R.string.unable_open_link)
+    )
 }
 
 private fun sendEmail(context: Context) {
-    try {
-        val intent = Intent(Intent.ACTION_SENDTO).apply {
-            data = Uri.parse("mailto:sufyan.pk444@gmail.com")
-            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.email_subject))
-            putExtra(Intent.EXTRA_TEXT, context.getString(R.string.email_body))
-        }
-        context.startActivity(Intent.createChooser(intent, context.getString(R.string.compose_email)))
-    } catch (_: Exception) {
-        // Handle error
-    }
+    com.zafar.ichatai.utils.SafeIntentHelper.sendEmail(
+        context = context,
+        recipient = "sufyan.pk444@gmail.com",
+        subject = context.getString(R.string.email_subject),
+        body = context.getString(R.string.email_body),
+        chooserTitle = context.getString(R.string.compose_email),
+        fallbackErrorMessage = context.getString(R.string.no_email_app)
+    )
 }
