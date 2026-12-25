@@ -210,7 +210,6 @@
     <string name="available_credits">Available Credits</string>
     <string name="boost_your_credits">Boost Your Credits</string>
     <string name="watch_short_ad">Watch Short Ad</string>
-    <string name="watch_ad_reward">+20 Credits</string>
     <string name="check_in_daily_reward">+10-100 Credits</string>
     <string name="daily_checkin_day">Daily Check-in (Day %1$d)</string>
     <string name="ad_watched">Ad Watched</string>

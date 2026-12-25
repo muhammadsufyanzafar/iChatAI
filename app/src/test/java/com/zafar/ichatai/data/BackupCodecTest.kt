@@ -8,13 +8,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.zafar.ichatai.data.backup.BackupCodec
+import com.zafar.ichatai.data.backup.RestoreStats
 import com.zafar.ichatai.data.local.AppDatabase
 import com.zafar.ichatai.data.local.entity.MemoryEntity
 import com.zafar.ichatai.data.local.entity.MessageStatus
+import com.zafar.ichatai.data.local.entity.PromptFolderEntity
+import com.zafar.ichatai.data.local.entity.SavedPromptEntity
 import com.zafar.ichatai.data.repository.ChatRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +51,9 @@ class BackupCodecTest {
         val payload = HashMap<String, Any?>()
         payload.putAll(codec.encodeChats())
         payload["memories"] = codec.encodeMemories()
+        // Same as CloudSyncRepository: prompts and folders go in as entities.
+        payload["prompts"] = source.promptDao().getAllSavedPromptsList()
+        payload["folders"] = source.promptDao().getAllFoldersList()
         val json = gson.toJson(payload)
         return gson.fromJson(json, object : TypeToken<Map<String, Any?>>() {}.type)
     }
@@ -102,5 +110,73 @@ class BackupCodecTest {
         val msgs = ChatRepository(target).getMessagesListBySessionId(sid)
         assertEquals("content://x/1", msgs.first().imageUris.single().toString())
         assertEquals(MessageStatus.COMPLETE, msgs.last().status)
+    }
+
+    @Test
+    fun sessionSettingsSurviveTheRoundTrip() = runBlocking {
+        val repo = ChatRepository(source)
+        val ids = repo.appendUserTurn(null, "Plan my week", emptyList(), "Week plan", "m")
+        repo.finalizeAssistant(ids.assistantMessageId, "Sure.", MessageStatus.COMPLETE, "m", null, null, true, null)
+        val dao = source.chatDao()
+        dao.updatePinnedStatus(ids.sessionId, true)
+        dao.updateArchived(ids.sessionId, true)
+        dao.updateTitle(ids.sessionId, "My custom title", isCustom = true)
+        dao.updateSystemPrompt(ids.sessionId, "Be brief")
+        dao.updateMemoryEnabled(ids.sessionId, false)
+
+        BackupCodec(target, gson).restore(roundTrip())
+
+        val restored = target.chatDao().getAllSessionsList().single()
+        assertEquals("My custom title", restored.title)
+        assertTrue(restored.titleIsCustom)
+        assertTrue(restored.isPinned)
+        assertTrue(restored.isArchived)
+        assertEquals("Be brief", restored.systemPrompt)
+        assertFalse(restored.memoryEnabled)
+    }
+
+    @Test
+    fun promptsAndFoldersMergeByNameAndContent() = runBlocking {
+        val prompts = source.promptDao()
+        val work = prompts.insertFolder(PromptFolderEntity(name = "Work"))
+        prompts.insertPrompt(SavedPromptEntity(folderId = work, title = "Standup", content = "Summarise my standup notes"))
+        prompts.insertPrompt(SavedPromptEntity(title = "Shared", content = "Explain like I'm five"))
+
+        // The target already has a "work" folder (different case) and one of the prompts.
+        val localWork = target.promptDao().insertFolder(PromptFolderEntity(name = "work"))
+        target.promptDao().insertPrompt(SavedPromptEntity(title = "Mine", content = "Explain like I'm five"))
+
+        val stats = BackupCodec(target, gson).restore(roundTrip())
+        assertEquals(0, stats.foldersAdded)
+        assertEquals(1, stats.promptsAdded)
+        assertEquals(1, target.promptDao().getAllFoldersList().size)
+        val standup = target.promptDao().getAllSavedPromptsList().single { it.title == "Standup" }
+        assertEquals(localWork, standup.folderId)
+    }
+
+    @Test
+    fun emptyOrDamagedBackupsChangeNothingAndDoNotCrash() = runBlocking {
+        val repo = ChatRepository(target)
+        val local = repo.appendUserTurn(null, "keep me", emptyList(), "Local", "m")
+        repo.finalizeAssistant(local.assistantMessageId, "ok", MessageStatus.COMPLETE, "m", null, null, true, null)
+        val codec = BackupCodec(target, gson)
+
+        assertEquals(RestoreStats(), codec.restore(emptyMap()))
+
+        val damaged: Map<String, Any?> = gson.fromJson(
+            """
+            {"sessions":["not an object", {"title":"no id"}, {"id":"x"}, {"id":3,"title":"no messages"}],
+             "messages":[42, {"role":"user","content":"no session"}, {"sessionId":3,"content":"no role"}],
+             "prompts":[{"title":"empty","content":"  "}],
+             "folders":[{"id":1}],
+             "memories":["text", {"content":""}]}
+            """.trimIndent(),
+            object : TypeToken<Map<String, Any?>>() {}.type
+        )
+        assertEquals(RestoreStats(), codec.restore(damaged))
+
+        val sessions = target.chatDao().getAllSessionsList()
+        assertEquals(1, sessions.size)
+        assertEquals(2, repo.getMessagesListBySessionId(local.sessionId).size)
     }
 }

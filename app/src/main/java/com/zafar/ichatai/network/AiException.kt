@@ -8,7 +8,8 @@ sealed class AiException(message: String, cause: Throwable? = null) : Exception(
     open val isRetryable: Boolean = false
     open val suggestsModelSwitch: Boolean = false
 
-    class MissingApiKey : AiException("API key is not configured")
+    /** No server address was built into the app. */
+    class MissingApiKey : AiException("The server is not configured")
 
     class Unauthorized(detail: String?) : AiException("Unauthorized: ${detail.orEmpty()}")
 
@@ -19,9 +20,8 @@ sealed class AiException(message: String, cause: Throwable? = null) : Exception(
     }
 
     /**
-     * The account behind the API key has used its daily allowance (OpenRouter free tier: 50 free-model
-     * requests/day, shared by every free model). Retrying or switching to another free model cannot help
-     * until [resetAtMillis].
+     * The user has used today's messages, or everyone together has used the AI provider's daily allowance.
+     * Retrying or switching to another model cannot help until [resetAtMillis].
      */
     class DailyLimitReached(val resetAtMillis: Long?, detail: String?) :
         AiException("Daily limit reached: ${detail.orEmpty()}")
@@ -40,6 +40,7 @@ sealed class AiException(message: String, cause: Throwable? = null) : Exception(
 
     class ContentRejected(detail: String?) : AiException("Content rejected: ${detail.orEmpty()}")
 
+    /** The user's own credits don't cover this model. */
     class InsufficientCredits(detail: String?) : AiException("Insufficient credits: ${detail.orEmpty()}") {
         override val suggestsModelSwitch = true
     }
@@ -59,6 +60,19 @@ sealed class AiException(message: String, cause: Throwable? = null) : Exception(
     }
 
     class Network(cause: Throwable? = null) : AiException("Network error", cause)
+
+    /** The server refused this install: blocked by the owner, or not the genuine app. */
+    class NotAllowed(detail: String?) : AiException("Not allowed: ${detail.orEmpty()}")
+
+    class FeatureOff(detail: String?) : AiException("Turned off: ${detail.orEmpty()}")
+
+    class Maintenance(detail: String?) : AiException("Maintenance: ${detail.orEmpty()}")
+
+    class AttachmentTooLarge(detail: String? = null) : AiException("Attachments are too large: ${detail.orEmpty()}")
+
+    class AttachmentUnreadable(detail: String? = null) : AiException("An attachment could not be read: ${detail.orEmpty()}")
+
+    class AttachmentUnsupported(detail: String?) : AiException("Unsupported attachment: ${detail.orEmpty()}")
 
     class VisionNotSupported(val modelName: String) : AiException("$modelName cannot read images")
 }

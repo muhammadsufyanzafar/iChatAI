@@ -1,0 +1,22 @@
+{
+  "name": "ichatai-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync-faqs": "node scripts/sync-faqs.mjs",
+    "dev": "npm run sync-faqs && wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "npm run sync-faqs && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

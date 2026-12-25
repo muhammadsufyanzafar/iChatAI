@@ -1,6 +1,7 @@
 package com.zafar.ichatai.ui.screens
 
 import android.text.format.DateUtils
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Toll
 import androidx.compose.material3.FilledTonalButton
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,7 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
-import com.zafar.ichatai.data.local.entity.CreditTransactionEntity
+import com.zafar.ichatai.network.ServerAccount
 import com.zafar.ichatai.ui.components.AppScaffold
 import com.zafar.ichatai.ui.components.EmptyState
 import com.zafar.ichatai.ui.components.GroupDivider
@@ -65,9 +68,17 @@ fun CreditsScreen(
     onNavigateToCheckIn: () -> Unit = {},
     viewModel: CreditsViewModel = hiltViewModel()
 ) {
-    val totalCredits by viewModel.totalCredits.collectAsState()
-    val transactions by viewModel.allTransactions.collectAsState()
-    val activity = LocalContext.current as? android.app.Activity
+    val account by viewModel.account.collectAsState()
+    val config by viewModel.config.collectAsState()
+    val features = config.features
+    val transactions = account.transactions
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity
+
+    LaunchedEffect(viewModel) {
+        viewModel.refresh()
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
 
     AppScaffold(title = stringResource(R.string.credits_title), onBack = onBackClick) { padding ->
         LazyColumn(
@@ -75,26 +86,30 @@ fun CreditsScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             // No list spacing: history rows join into one group, other blocks pad themselves.
-            item(key = "balance") { AvailableCreditsCard(totalCredits, Modifier.readableWidth().animateEnter(0)) }
+            item(key = "balance") { AvailableCreditsCard(account.credits, Modifier.readableWidth().animateEnter(0)) }
 
-            item(key = "boost") {
+            if (features.checkIn || features.ads) item(key = "boost") {
                 Column(Modifier.readableWidth().padding(top = Spacing.md).animateEnter(1)) {
                     SectionHeader(stringResource(R.string.boost_your_credits))
                     SettingsGroup {
-                        BoostItem(
-                            icon = Icons.Outlined.CalendarMonth,
-                            title = stringResource(R.string.daily_checkin),
-                            buttonText = stringResource(R.string.check_in),
-                            onClick = onNavigateToCheckIn
-                        )
-                        GroupDivider()
-                        BoostItem(
-                            icon = Icons.Outlined.PlayCircle,
-                            title = stringResource(R.string.watch_short_ad),
-                            subtitle = stringResource(R.string.watch_ad_reward),
-                            buttonText = stringResource(R.string.credits_watch),
-                            onClick = { activity?.let(viewModel::showRewardedAd) }
-                        )
+                        if (features.checkIn) {
+                            BoostItem(
+                                icon = Icons.Outlined.CalendarMonth,
+                                title = stringResource(R.string.daily_checkin),
+                                buttonText = stringResource(R.string.check_in),
+                                onClick = onNavigateToCheckIn
+                            )
+                        }
+                        if (features.checkIn && features.ads) GroupDivider()
+                        if (features.ads) {
+                            BoostItem(
+                                icon = Icons.Outlined.PlayCircle,
+                                title = stringResource(R.string.watch_short_ad),
+                                subtitle = stringResource(R.string.credits_reward, config.pricing.adReward),
+                                buttonText = stringResource(R.string.credits_watch),
+                                onClick = { activity?.let(viewModel::showRewardedAd) }
+                            )
+                        }
                     }
                 }
             }
@@ -194,18 +209,22 @@ fun BoostItem(
 }
 
 @Composable
-fun HistoryItem(transaction: CreditTransactionEntity) {
+fun HistoryItem(transaction: ServerAccount.Transaction) {
     val context = LocalContext.current
     val dateString = DateUtils.formatDateTime(
         context,
-        transaction.timestamp,
+        transaction.at,
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME
     )
-    val isCheckIn = transaction.type.startsWith("Daily Check In")
-    val localizedType = when {
-        isCheckIn -> stringResource(R.string.daily_checkin_day, transaction.type.filter { it.isDigit() }.toIntOrNull() ?: 0)
-        transaction.type == "Ad Watched" -> stringResource(R.string.ad_watched)
-        else -> transaction.type
+    val detail = transaction.type.substringAfter(':', "")
+    val (icon, label) = when (transaction.type.substringBefore(':')) {
+        "checkin" -> Icons.Outlined.EventAvailable to stringResource(R.string.daily_checkin_day, detail.toIntOrNull() ?: 0)
+        "ad" -> Icons.Outlined.PlayCircle to stringResource(R.string.ad_watched)
+        "message" -> Icons.AutoMirrored.Outlined.Chat to stringResource(R.string.credit_message, detail.substringAfter('/'))
+        "import" -> Icons.Outlined.Toll to stringResource(R.string.credit_import)
+        "merge" -> Icons.Outlined.Toll to stringResource(R.string.credit_merge)
+        "signup" -> Icons.Outlined.Toll to stringResource(R.string.credit_signup)
+        else -> Icons.Outlined.Toll to stringResource(R.string.credit_admin)
     }
     val colors = MaterialTheme.colorScheme
     Row(
@@ -220,7 +239,7 @@ fun HistoryItem(transaction: CreditTransactionEntity) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                if (isCheckIn) Icons.Outlined.EventAvailable else Icons.Outlined.PlayCircle,
+                icon,
                 contentDescription = null,
                 tint = colors.onSecondaryContainer,
                 modifier = Modifier.size(20.dp)
@@ -228,7 +247,7 @@ fun HistoryItem(transaction: CreditTransactionEntity) {
         }
         Spacer(Modifier.width(Spacing.lg))
         Column(Modifier.weight(1f)) {
-            Text(localizedType, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyLarge)
             Text(dateString, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         val positive = transaction.amount >= 0

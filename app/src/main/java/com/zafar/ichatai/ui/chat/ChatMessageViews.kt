@@ -1,5 +1,6 @@
 package com.zafar.ichatai.ui.chat
 
+import android.net.Uri
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,7 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StopCircle
@@ -58,11 +62,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
+import com.zafar.ichatai.ai.AttachmentKind
 import com.zafar.ichatai.ai.ChatErrorCode
 import com.zafar.ichatai.ai.ModelConfig
+import com.zafar.ichatai.ai.attachmentKind
+import com.zafar.ichatai.ai.attachmentName
 import com.zafar.ichatai.ui.theme.CodeBackground
 import com.zafar.ichatai.ui.theme.CodeHeader
 import com.zafar.ichatai.ui.theme.CodeText
@@ -98,9 +106,10 @@ fun UserMessage(
         ) {
             Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)) {
                 message.imageUris.forEach { uri ->
-                    AsyncImage(
+                    if (uri.attachmentKind != AttachmentKind.IMAGE) FileChip(uri, Modifier.fillMaxWidth().padding(bottom = Spacing.sm))
+                    else AsyncImage(
                         model = uri,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.attached_photo),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 220.dp)
@@ -140,6 +149,7 @@ fun AssistantMessage(
     onShare: (String) -> Unit,
     onRegenerate: () -> Unit,
     onTryModel: (ModelConfig) -> Unit,
+    onReport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -205,7 +215,8 @@ fun AssistantMessage(
                 tokenLabel = tokenLabel(message),
                 onCopy = onCopy,
                 onShare = onShare,
-                onRegenerate = onRegenerate
+                onRegenerate = onRegenerate,
+                onReport = onReport
             )
         }
     }
@@ -225,7 +236,8 @@ private fun MessageActionRow(
     tokenLabel: String?,
     onCopy: (String) -> Unit,
     onShare: (String) -> Unit,
-    onRegenerate: () -> Unit
+    onRegenerate: () -> Unit,
+    onReport: () -> Unit
 ) {
     var copied by remember(content) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -247,6 +259,7 @@ private fun MessageActionRow(
         }
         SmallAction(Icons.Outlined.Share, stringResource(R.string.action_share)) { onShare(content) }
         if (showRegenerate) SmallAction(Icons.Outlined.Refresh, stringResource(R.string.action_regenerate), onRegenerate)
+        SmallAction(Icons.Outlined.Flag, stringResource(R.string.report_title), onReport)
         if (tokenLabel != null) {
             Spacer(Modifier.width(Spacing.xs))
             Text(tokenLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
@@ -322,6 +335,12 @@ fun errorMessageRes(code: ChatErrorCode): Int = when (code) {
     ChatErrorCode.NETWORK -> R.string.error_network
     ChatErrorCode.VISION_NOT_SUPPORTED -> R.string.error_vision_not_supported
     ChatErrorCode.INTERRUPTED -> R.string.error_interrupted
+    ChatErrorCode.NOT_ALLOWED -> R.string.error_not_allowed
+    ChatErrorCode.FEATURE_OFF -> R.string.error_feature_off
+    ChatErrorCode.MAINTENANCE -> R.string.error_maintenance
+    ChatErrorCode.ATTACHMENT_TOO_LARGE -> R.string.error_attachment_too_large
+    ChatErrorCode.ATTACHMENT_UNREADABLE -> R.string.error_attachment_unreadable
+    ChatErrorCode.ATTACHMENT_UNSUPPORTED -> R.string.error_attachment_unsupported
     ChatErrorCode.UNKNOWN -> R.string.error_unknown
 }
 
@@ -437,3 +456,26 @@ fun TypingDots(modifier: Modifier = Modifier) {
 
 fun formatTime(timestamp: Long): String =
     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(timestamp))
+
+/** An attached PDF or text file. */
+@Composable
+fun FileChip(uri: Uri, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(Radius.sm), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (uri.attachmentKind == AttachmentKind.PDF) Icons.Outlined.PictureAsPdf else Icons.Outlined.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(
+                uri.attachmentName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

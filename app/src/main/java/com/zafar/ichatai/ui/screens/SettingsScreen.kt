@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.zafar.ichatai.R
+import com.zafar.ichatai.network.ServerConfig
 import com.zafar.ichatai.ui.components.AppScaffold
 import com.zafar.ichatai.ui.components.GroupDivider
 import com.zafar.ichatai.ui.components.SectionHeader
@@ -68,30 +69,31 @@ fun SettingsScreen(
     onNavigateToMemory: () -> Unit = {},
     onNavigateToUsage: () -> Unit = {},
     onNavigateToArchived: () -> Unit = {},
+    features: ServerConfig.Features = ServerConfig.Features(),
 ) {
     val sections = listOf(
-        R.string.account to listOf(
+        R.string.account to listOfNotNull(
             SettingsEntry(Icons.Outlined.Person, R.string.user_profile, R.string.user_profile_subtitle, onNavigateToAccount),
-            SettingsEntry(Icons.Outlined.Shield, R.string.subscription, R.string.subscription_subtitle, onNavigateToSubscription)
+            SettingsEntry(Icons.Outlined.Shield, R.string.subscription, R.string.subscription_subtitle, onNavigateToSubscription).takeIf { features.subscription }
         ),
-        R.string.settings_section_ai to listOf(
+        R.string.settings_section_ai to listOfNotNull(
             SettingsEntry(Icons.Outlined.AutoAwesome, R.string.ai_model_preferences, R.string.ai_model_subtitle, onNavigateToAIModelPreferences),
-            SettingsEntry(Icons.Outlined.Psychology, R.string.memory_title, R.string.memory_subtitle, onNavigateToMemory),
-            SettingsEntry(Icons.Outlined.BarChart, R.string.usage_title, R.string.usage_subtitle, onNavigateToUsage)
+            SettingsEntry(Icons.Outlined.Psychology, R.string.memory_title, R.string.memory_subtitle, onNavigateToMemory).takeIf { features.memory },
+            SettingsEntry(Icons.Outlined.BarChart, R.string.usage_title, R.string.usage_subtitle, onNavigateToUsage).takeIf { features.usage }
         ),
         R.string.application to listOf(
             SettingsEntry(Icons.Outlined.Palette, R.string.appearance, R.string.appearance_subtitle, onNavigateToAppearance),
             SettingsEntry(Icons.Outlined.Translate, R.string.language_title, R.string.language_subtitle, onNavigateToLanguage),
             SettingsEntry(Icons.Outlined.Notifications, R.string.notifications, R.string.notifications_subtitle, onNavigateToNotifications)
         ),
-        R.string.data to listOf(
-            SettingsEntry(Icons.Outlined.CloudQueue, R.string.cloud_sync, R.string.cloud_sync_subtitle, onNavigateToCloudSync),
+        R.string.data to listOfNotNull(
+            SettingsEntry(Icons.Outlined.CloudQueue, R.string.cloud_sync, R.string.cloud_sync_subtitle, onNavigateToCloudSync).takeIf { features.cloudBackup },
             SettingsEntry(Icons.Outlined.Storage, R.string.storage_management, R.string.storage_subtitle, onNavigateToStorage),
             SettingsEntry(Icons.Outlined.Archive, R.string.archived_chats, null, onNavigateToArchived)
         ),
-        R.string.support_about to listOf(
+        R.string.support_about to listOfNotNull(
             SettingsEntry(Icons.AutoMirrored.Outlined.HelpOutline, R.string.help_faq, null, onNavigateToHelp),
-            SettingsEntry(Icons.Outlined.Feedback, R.string.feedback, null, onNavigateToFeedback),
+            SettingsEntry(Icons.Outlined.Feedback, R.string.feedback, null, onNavigateToFeedback).takeIf { features.feedback },
             SettingsEntry(Icons.Outlined.Email, R.string.contact_us, null, onNavigateToContact),
             SettingsEntry(Icons.Outlined.Description, R.string.terms_of_service, null, onNavigateToTerms),
             SettingsEntry(Icons.Outlined.Info, R.string.about_app, R.string.about_subtitle, onNavigateToAbout)

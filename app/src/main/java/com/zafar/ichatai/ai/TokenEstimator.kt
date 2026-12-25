@@ -14,8 +14,11 @@ object TokenEstimator {
     /** Per-message framing overhead (role, separators). */
     const val MESSAGE_OVERHEAD = 4
 
-    /** Upper bound for one downscaled (≤1024 px) image on common vision models. */
-    const val IMAGE_TOKENS = 850
+    /** Upper bound for one downscaled (≤1600 px) image on common vision models. */
+    const val IMAGE_TOKENS = 1_600
+
+    /** A fairly full page of text. */
+    const val PDF_PAGE_TOKENS = 800
 
     fun estimate(text: String): Int {
         if (text.isEmpty()) return 0

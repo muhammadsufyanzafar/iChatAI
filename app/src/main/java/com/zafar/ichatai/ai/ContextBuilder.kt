@@ -1,6 +1,9 @@
 package com.zafar.ichatai.ai
 
 import com.zafar.ichatai.network.ApiChatMessage
+import com.zafar.ichatai.network.ApiContentPart
+import com.zafar.ichatai.network.ApiFile
+import com.zafar.ichatai.network.ApiImageUrl
 import com.zafar.ichatai.network.ApiRole
 import kotlin.math.max
 
@@ -9,7 +12,10 @@ data class HistoryMessage(
     val id: Long,
     val role: String,
     val content: String,
-    val imageCount: Int = 0
+    val imageCount: Int = 0,
+    val fileNames: List<String> = emptyList(),
+    /** Photos and files of this message to send again, so follow-up questions still see them. Empty: only mentioned. */
+    val attachments: List<Attachment> = emptyList()
 )
 
 data class ContextInput(
@@ -20,7 +26,7 @@ data class ContextInput(
     /** Completed history of THIS conversation only, oldest → newest, excluding the current message. */
     val history: List<HistoryMessage>,
     val currentText: String,
-    val currentImageDataUrls: List<String> = emptyList(),
+    val currentAttachments: List<Attachment> = emptyList(),
     val contextLength: Int,
     val maxOutputTokens: Int
 )
@@ -82,18 +88,23 @@ object ContextBuilder {
             }
         }
         val systemMessage = ApiChatMessage.text(ApiRole.SYSTEM, systemText)
-        val currentMessage = ApiChatMessage.withImages(ApiRole.USER, input.currentText, input.currentImageDataUrls)
+        val currentText = withFileText(input.currentText, input.currentAttachments, (budget * AiConfig.FILE_TEXT_BUDGET_FRACTION).toInt())
+        val currentMessage = ApiChatMessage.withParts(ApiRole.USER, currentText, parts(input.currentAttachments))
 
         val fixedTokens = TokenEstimator.estimateMessage(systemText) +
-            TokenEstimator.estimateMessage(input.currentText, input.currentImageDataUrls.size)
+            TokenEstimator.estimateMessage(currentText) + uploadTokens(input.currentAttachments)
 
         // 2. History, newest → oldest, by whole turns, while it fits.
         val turns = groupIntoTurns(input.history)
         var remaining = budget - fixedTokens
         val includedTurns = ArrayDeque<List<HistoryMessage>>()
+        fun cost(turn: List<HistoryMessage>) =
+            turn.sumOf { TokenEstimator.estimateMessage(historyText(it)) + uploadTokens(it.attachments) }
         var newestDroppedId: Long? = null
-        for (turn in turns.asReversed()) {
-            val cost = turn.sumOf { TokenEstimator.estimateMessage(it.content.ifBlank { "[image]" }) }
+        for (full in turns.asReversed()) {
+            // Too big with its attachments? Then keep at least the words.
+            val turn = if (cost(full) <= remaining) full else full.map { it.copy(attachments = emptyList()) }
+            val cost = cost(turn)
             if (cost > remaining) {
                 newestDroppedId = turn.last().id
                 break
@@ -104,7 +115,7 @@ object ContextBuilder {
 
         val includedHistory = includedTurns.flatten()
         val historyMessages = includedHistory.map { msg ->
-            ApiChatMessage.text(msg.role, historyText(msg))
+            ApiChatMessage.withParts(msg.role, historyText(msg), parts(msg.attachments))
         }
         val eligibleCount = turns.sumOf { it.size }
 
@@ -156,15 +167,44 @@ object ContextBuilder {
     }
 
     private fun historyText(msg: HistoryMessage): String {
-        val images = if (msg.imageCount > 0) {
-            "[${msg.imageCount} image${if (msg.imageCount > 1) "s" else ""} attached earlier]"
-        } else {
-            ""
-        }
+        if (msg.attachments.isNotEmpty()) return withFileText(msg.content.ifBlank { "[see attachments]" }, msg.attachments, Int.MAX_VALUE)
+        val notes = listOfNotNull(
+            if (msg.imageCount > 0) "[${msg.imageCount} image${if (msg.imageCount > 1) "s" else ""} attached earlier]" else null,
+            if (msg.fileNames.isNotEmpty()) "[attached earlier: ${msg.fileNames.joinToString()}]" else null
+        ).joinToString("\n")
         return when {
-            msg.content.isBlank() -> images.ifEmpty { "[empty]" }
-            images.isEmpty() -> msg.content
-            else -> "$images\n${msg.content}"
+            msg.content.isBlank() -> notes.ifEmpty { "[empty]" }
+            notes.isEmpty() -> msg.content
+            else -> "$notes\n${msg.content}"
+        }
+    }
+
+    /** Text files travel inside the message, before the question, cut to [maxTokens] altogether. */
+    private fun withFileText(text: String, attachments: List<Attachment>, maxTokens: Int): String = buildString {
+        var left = maxTokens
+        attachments.filterIsInstance<Attachment.Text>().forEach { file ->
+            val content = truncateToTokens(file.text, left)
+            left -= TokenEstimator.estimate(content)
+            append("<file name=\"").append(file.name).append("\">\n").append(content)
+            if (content.length < file.text.length) append("\n[This file was too long: the rest was not sent.]")
+            append("\n</file>\n\n")
+        }
+        append(text)
+    }
+
+    private fun parts(attachments: List<Attachment>): List<ApiContentPart> = attachments.mapNotNull {
+        when (it) {
+            is Attachment.Image -> ApiContentPart(type = "image_url", imageUrl = ApiImageUrl(it.dataUrl))
+            is Attachment.Pdf -> ApiContentPart(type = "file", file = ApiFile(it.name, it.dataUrl))
+            is Attachment.Text -> null
+        }
+    }
+
+    private fun uploadTokens(attachments: List<Attachment>): Int = attachments.sumOf {
+        when (it) {
+            is Attachment.Image -> TokenEstimator.IMAGE_TOKENS
+            is Attachment.Pdf -> it.pages * TokenEstimator.PDF_PAGE_TOKENS
+            is Attachment.Text -> 0 // counted as part of the message text
         }
     }
 

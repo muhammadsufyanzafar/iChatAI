@@ -16,7 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 enum class StartupStage {
-    /** Fetching Remote Config (models, keys) and model metadata. */
+    /** Fetching the settings (models, features, prices) from the server. */
     CONNECTING,
 
     /** Fresh configuration is active. */
@@ -27,12 +27,12 @@ enum class StartupStage {
 }
 
 /**
- * Prepares the AI configuration while the splash is on screen: Remote Config (model list and any per-model
- * keys) is fetched and activated, then OpenRouter metadata is refreshed if stale.
+ * Prepares the app's configuration while the splash is on screen: models, features and prices are fetched from
+ * the server.
  *
  * The work runs in the application scope, so leaving the splash never cancels it. The splash waits for it
- * between [MIN_SPLASH_MS] and [MAX_WAIT_MS]: a slow or missing network must not block launch, because Remote
- * Config keeps the last activated values and the built-in model always works.
+ * between [MIN_SPLASH_MS] and [MAX_WAIT_MS]: a slow or missing network must not block launch, because the last
+ * saved settings (or the built-in ones) are used until then.
  */
 @HiltViewModel
 class SplashViewModel @Inject constructor(
@@ -48,10 +48,10 @@ class SplashViewModel @Inject constructor(
     val finished: StateFlow<Boolean> = _finished.asStateFlow()
 
     init {
-        val warmUp = appScope.async { runCatching { modelCatalog.refresh() }.isSuccess }
+        val warmUp = appScope.async { runCatching { modelCatalog.refresh() }.getOrDefault(false) }
         viewModelScope.launch {
             val started = System.currentTimeMillis()
-            val ok = withTimeoutOrNull(MAX_WAIT_MS) { warmUp.await() } == true && modelCatalog.remoteConfigActive()
+            val ok = withTimeoutOrNull(MAX_WAIT_MS) { warmUp.await() } == true
             _stage.value = if (ok) StartupStage.READY else StartupStage.OFFLINE
             val elapsed = System.currentTimeMillis() - started
             // Let the status line be read and the entrance animation finish.

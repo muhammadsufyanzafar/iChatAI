@@ -6,14 +6,19 @@ import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
 import com.zafar.ichatai.data.FaqData
 import com.zafar.ichatai.data.HelpCategory
+import com.zafar.ichatai.network.ServerConfigStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStreamReader
 
-class HelpRepository(private val context: Context) {
+class HelpRepository(private val context: Context, private val server: ServerConfigStore) {
     suspend fun getFaqs(): List<FaqData> = withContext(Dispatchers.IO) {
         try {
             val languageCode = context.resources.configuration.locales[0].language
+            val fromServer = server.config.value.faqs
+            if (fromServer.isNotEmpty() && server.language == languageCode) {
+                return@withContext fromServer.map { FaqJson(it.question, it.answer, it.category).toDomain() }
+            }
             val fileName = when (languageCode) {
                 "ar", "de", "es", "fr", "hi", "it", "pt", "ur", "zh" -> "faqs_$languageCode.json"
                 else -> "faqs.json"

@@ -3,6 +3,7 @@ package com.zafar.ichatai.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -48,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -74,14 +76,17 @@ import com.zafar.ichatai.ui.theme.LocalReducedMotion
 import com.zafar.ichatai.ui.theme.Motion
 import com.zafar.ichatai.ui.theme.Spacing
 import com.zafar.ichatai.viewmodel.CheckInViewModel
-import java.util.Calendar
+import com.zafar.ichatai.viewmodel.streakAt
 
 @Composable
 fun CheckInScreen(
     onBackClick: () -> Unit = {},
     viewModel: CheckInViewModel = hiltViewModel()
 ) {
-    val checkInState by viewModel.checkInState.collectAsState()
+    val account by viewModel.account.collectAsState()
+    val config by viewModel.config.collectAsState()
+    val isBusy by viewModel.isBusy.collectAsState()
+    val rewards = config.pricing.checkInRewards
     val context = LocalContext.current
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -95,13 +100,12 @@ fun CheckInScreen(
         viewModel.performCheckIn()
     }
 
-    val canCheckInToday = remember(checkInState.lastCheckInMillis) {
-        val lastCal = Calendar.getInstance().apply { timeInMillis = checkInState.lastCheckInMillis }
-        val nowCal = Calendar.getInstance()
-        checkInState.lastCheckInMillis == 0L ||
-            lastCal.get(Calendar.YEAR) != nowCal.get(Calendar.YEAR) ||
-            lastCal.get(Calendar.DAY_OF_YEAR) != nowCal.get(Calendar.DAY_OF_YEAR)
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
+
+    val streak = remember(account, rewards.size) { account.streakAt(System.currentTimeMillis(), rewards.size) }
+    val canCheckInToday = streak.canCheckIn && !isBusy
 
     AppScaffold(title = stringResource(R.string.daily_checkin), onBack = onBackClick) { padding ->
         LazyVerticalGrid(
@@ -112,22 +116,23 @@ fun CheckInScreen(
             contentPadding = screenContentPadding(padding)
         ) {
             item(span = { GridItemSpan(3) }) {
-                StreakInfoCard(checkInState.currentStreak, Modifier.animateEnter(0))
+                StreakInfoCard(streak.claimed, Modifier.animateEnter(0))
             }
-            items(6) { index ->
+            items(rewards.size - 1) { index ->
                 DayCard(
                     day = index + 1,
-                    reward = 5 + (index * 5),
-                    isClaimed = index < checkInState.currentStreak,
-                    isCurrent = index == checkInState.currentStreak && canCheckInToday,
+                    reward = rewards[index],
+                    isClaimed = index < streak.claimed,
+                    isCurrent = index == streak.claimed && canCheckInToday,
                     onCheckIn = handleCheckIn,
                     modifier = Modifier.animateEnter(1 + index)
                 )
             }
             item(span = { GridItemSpan(3) }) {
                 JackpotCard(
-                    isClaimed = checkInState.currentStreak == 7 && !canCheckInToday,
-                    isCurrent = checkInState.currentStreak == 6 && canCheckInToday,
+                    reward = rewards.last(),
+                    isClaimed = streak.claimed == rewards.size,
+                    isCurrent = streak.claimed == rewards.size - 1 && canCheckInToday,
                     onCheckIn = handleCheckIn,
                     modifier = Modifier.animateEnter(7)
                 )
@@ -253,6 +258,7 @@ fun DayCard(
 
 @Composable
 fun JackpotCard(
+    reward: Int,
     isClaimed: Boolean,
     isCurrent: Boolean,
     onCheckIn: () -> Unit,
@@ -279,7 +285,7 @@ fun JackpotCard(
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.day_format, 7), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.jackpot), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.credits_reward, 100), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.credits_reward, reward), style = MaterialTheme.typography.bodyMedium)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Diamond, contentDescription = null, tint = if (isClaimed) colors.outline else colors.tertiary, modifier = Modifier.size(44.dp))

@@ -8,7 +8,7 @@ object AiConfig {
     /** Built-in model that has always shipped with the app (OpenRouter's free-model router). */
     const val DEFAULT_MODEL_ID = "openrouter/free"
 
-    /** Context window assumed when neither Remote Config nor OpenRouter metadata tells us. Conservative. */
+    /** Context window assumed when the server doesn't tell us. Conservative. */
     const val DEFAULT_CONTEXT_TOKENS = 8_192
 
     /** Reserved headroom so token-estimation error never overflows the real window. */
@@ -18,6 +18,10 @@ object AiConfig {
     /** Shares of the available input budget. */
     const val SUMMARY_BUDGET_FRACTION = 0.25
     const val MEMORY_BUDGET_FRACTION = 0.10
+    /** Most of the budget the text files of one message may take. */
+    const val FILE_TEXT_BUDGET_FRACTION = 0.70
+    /** Photos from earlier messages sent again with a new question. */
+    const val MAX_HISTORY_IMAGES = 4
 
     /** Upper bound of history rows read from Room per request (older content lives in the summary). */
     const val MAX_HISTORY_ROWS = 200
@@ -47,9 +51,6 @@ object AiConfig {
 
     /** How often a streaming reply is checkpointed to Room (protects against process death). */
     const val STREAM_CHECKPOINT_MS = 1_500L
-
-    /** Model metadata cache lifetime. */
-    const val MODEL_METADATA_TTL_MS = 24L * 60 * 60 * 1000
 
     /** Usage rows older than this are pruned. */
     const val USAGE_RETENTION_DAYS = 90

@@ -3,7 +3,6 @@ package com.zafar.ichatai.di
 import android.content.Context
 import com.zafar.ichatai.data.local.AppDatabase
 import com.zafar.ichatai.data.local.dao.ChatDao
-import com.zafar.ichatai.data.local.dao.CheckInDao
 import com.zafar.ichatai.data.local.dao.CreditDao
 import com.zafar.ichatai.data.local.dao.PromptDao
 import com.zafar.ichatai.data.local.dao.UserDao
@@ -33,9 +32,6 @@ object DatabaseModule {
 
     @Provides
     fun provideCreditDao(database: AppDatabase): CreditDao = database.creditDao()
-
-    @Provides
-    fun provideCheckInDao(database: AppDatabase): CheckInDao = database.checkInDao()
 
     @Provides
     fun provideUserDao(database: AppDatabase): UserDao = database.userDao()

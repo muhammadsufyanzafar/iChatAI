@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -189,10 +190,15 @@ private fun modelCaption(model: ModelConfig): String {
     if (model.description.isNotBlank()) parts += model.description
     model.contextLength?.let { parts += stringResource(R.string.model_context, compactNumber(it)) }
     if (model.supportsVision == true) parts += stringResource(R.string.model_vision)
-    if (model.isFree == true) parts += stringResource(R.string.model_free)
+    parts += priceLabel(model)
     if (model.contextLength == null) parts += stringResource(R.string.model_unknown_limits)
     return parts.joinToString(" · ")
 }
+
+@Composable
+fun priceLabel(model: ModelConfig): String =
+    if (model.credits == 0) stringResource(R.string.model_free)
+    else pluralStringResource(R.plurals.model_credits, model.credits, model.credits)
 
 fun compactNumber(n: Int): String = when {
     n >= 1_000_000 -> "${n / 1_000_000}M"

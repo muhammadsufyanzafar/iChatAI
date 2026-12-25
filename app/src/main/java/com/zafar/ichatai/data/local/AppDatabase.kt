@@ -6,7 +6,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.zafar.ichatai.data.local.dao.ChatDao
-import com.zafar.ichatai.data.local.dao.CheckInDao
 import com.zafar.ichatai.data.local.dao.CreditDao
 import com.zafar.ichatai.data.local.dao.MemoryDao
 import com.zafar.ichatai.data.local.dao.NotificationPreferencesDao
@@ -48,7 +47,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun promptDao(): PromptDao
     abstract fun creditDao(): CreditDao
-    abstract fun checkInDao(): CheckInDao
     abstract fun userDao(): UserDao
     abstract fun notificationPreferencesDao(): NotificationPreferencesDao
     abstract fun memoryDao(): MemoryDao

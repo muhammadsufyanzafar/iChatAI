@@ -1,6 +1,7 @@
 package com.zafar.ichatai.ai
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,12 +61,19 @@ class ChatEngineTest {
         override var memoryEnabled = true
     }
 
+    private val files = object : AttachmentReader {
+        val content = mutableMapOf<Uri, Attachment>()
+        override var limits = AttachmentLimits(images = true, files = true, maxBytes = 3_000_000)
+        override suspend fun read(uri: Uri) = content[uri]
+        override fun prune(inUse: Collection<Uri>) = Unit
+    }
+    private var vision = false
+
     private val modelProvider = object : ModelProvider {
         override fun resolve(modelId: String?) = ModelConfig(
             id = modelId ?: "test/model", displayName = "Test", description = "",
-            contextLength = 8_192, maxOutputTokens = null, supportsVision = false, isFree = true
+            contextLength = 32_000, maxOutputTokens = null, supportsVision = vision
         )
-        override fun apiKeyFor(model: ModelConfig) = "sk-test"
         override fun freeAlternatives(currentId: String) = emptyList<ModelConfig>()
     }
 
@@ -98,7 +106,7 @@ class ChatEngineTest {
         val client = OpenRouterClient(http, baseUrl = server.url("/api/v1/").toString(), retryDelay = {})
         return ChatEngine(
             chats, memoryRepo, UsageRepository(db.usageDao()), client, modelProvider, settings,
-            images = ImageEncoder { null }, scope = scope
+            attachments = files, scope = scope
         )
     }
 
@@ -117,8 +125,8 @@ class ChatEngineTest {
 
     private fun queue(vararg texts: String) = synchronized(replies) { texts.forEach { replies.addLast(reply(it)) } }
 
-    private suspend fun ChatEngine.say(sessionId: Long?, text: String): Long {
-        val result = send(sessionId, text)
+    private suspend fun ChatEngine.say(sessionId: Long?, text: String, vararg attached: Uri): Long {
+        val result = send(sessionId, text, attached.toList())
         assertTrue("send was $result", result is EngineResult.Started)
         awaitIdle()
         return (result as EngineResult.Started).sessionId
@@ -250,5 +258,76 @@ class ChatEngineTest {
         engine.say(null, "hello")
         val totals = db.usageDao().observeTotalsSince(0).first()
         assertEquals(1, totals.requests)
+    }
+
+    private val photo = Uri.parse("file:///attachments/1_photo.png.jpg")
+    private val pdf = Uri.parse("file:///attachments/2_plan.pdf.pdf")
+    private val notes = Uri.parse("file:///attachments/3_notes.txt.txt")
+
+    private fun attachAll() {
+        vision = true
+        files.content[photo] = Attachment.Image("data:image/jpeg;base64,AAAA")
+        files.content[pdf] = Attachment.Pdf("plan.pdf", "data:application/pdf;base64,BBBB", pages = 2)
+        files.content[notes] = Attachment.Text("notes.txt", "The code word is heron.")
+    }
+
+    private fun sentMessage(request: Int, message: Int) = requests[request].getAsJsonArray("messages")[message].toString()
+
+    @Test
+    fun followUpQuestionsStillSeeEarlierPhotosAndFiles() = runBlocking {
+        attachAll()
+        val engine = newEngine()
+        val id = engine.say(null, "What is this?", photo, pdf, notes)
+        engine.say(id, "And the code word?")
+
+        for (request in 0..1) {
+            val message = sentMessage(request, 1)
+            assertTrue(message, message.contains(""""image_url":{"url":"data:image/jpeg;base64,AAAA"}"""))
+            assertTrue(message, message.contains(""""file":{"filename":"plan.pdf","file_data":"data:application/pdf;base64,BBBB"}"""))
+            assertTrue(message, message.contains("The code word is heron.") && message.contains("What is this?"))
+        }
+        assertEquals("And the code word?", requests[1].getAsJsonArray("messages").last().asJsonObject["content"].asString)
+    }
+
+    @Test
+    fun earlierPhotosAreOnlyMentionedWhenTheyCannotBeSent() = runBlocking {
+        attachAll()
+        val engine = newEngine()
+        val id = engine.say(null, "What is this?", photo)
+
+        files.limits = files.limits.copy(images = false) // turned off on the server
+        engine.say(id, "Second")
+        files.limits = files.limits.copy(images = true, maxBytes = 1) // no room left
+        engine.say(id, "Third")
+        files.content.clear() // deleted from the phone
+        engine.say(id, "Fourth")
+
+        for (request in 1..3) {
+            val message = sentMessage(request, 1)
+            assertFalse(message, message.contains("image_url"))
+            assertTrue(message, message.contains("1 image attached earlier"))
+        }
+    }
+
+    @Test
+    fun anUnreadableAttachmentIsReportedInsteadOfDropped() = runBlocking {
+        vision = true
+        val engine = newEngine()
+        val id = engine.say(null, "What is this?", photo)
+        val reply = chats.getMessagesListBySessionId(id).last()
+        assertEquals(MessageStatus.ERROR, reply.status)
+        assertEquals(ChatErrorCode.ATTACHMENT_UNREADABLE.name, reply.errorMessage)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun filesDoNotNeedAVisionModelButPhotosDo() = runBlocking {
+        attachAll()
+        vision = false
+        val engine = newEngine()
+        assertEquals(EngineResult.Rejected(ChatErrorCode.VISION_NOT_SUPPORTED), engine.send(null, "", listOf(photo)))
+        val id = engine.say(null, "", notes)
+        assertTrue(sentMessage(0, 1).contains("Summarize the attached files."))
+        assertEquals("Notes.txt", chats.getSessionById(id)!!.title)
     }
 }

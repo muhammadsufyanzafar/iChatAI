@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zafar.ichatai.data.local.AppDatabase
 import com.zafar.ichatai.data.local.UserPreferences
+import com.zafar.ichatai.data.repository.AttachmentStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +50,8 @@ data class StorageUsageState(
 class StorageViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: AppDatabase,
-    private val userPreferences: UserPreferences
+    private val userPreferences: UserPreferences,
+    private val attachments: AttachmentStore
 ) : ViewModel() {
 
     private val _storageState = MutableStateFlow(StorageUsageState())
@@ -153,6 +155,7 @@ class StorageViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 database.chatDao().deleteAllMessages()
                 database.chatDao().deleteAllSessions()
+                attachments.deleteAll()
             }
             refreshStorageUsage()
             onComplete()

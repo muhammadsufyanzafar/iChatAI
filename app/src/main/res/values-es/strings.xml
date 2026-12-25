@@ -82,7 +82,6 @@
     <string name="locked">Bloqueado</string>
     <string name="credits_reward">+%1$d Créditos</string>
     <string name="watch_short_ad">Ver anuncio corto</string>
-    <string name="watch_ad_reward">+20 Créditos</string>
     <string name="check_in_daily_reward">+10-100 Créditos</string>
     <string name="daily_checkin_day">Registro diario (Día %1$d)</string>
     <string name="ad_watched">Anuncio visto</string>

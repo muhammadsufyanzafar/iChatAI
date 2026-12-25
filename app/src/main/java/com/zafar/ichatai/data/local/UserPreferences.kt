@@ -72,6 +72,20 @@ class UserPreferences @Inject constructor(
         sharedPreferences.edit().putBoolean("is_first_run", false).apply()
     }
 
+    /**
+     * The intro is for new installs only. People updating from a version without it already have
+     * `is_first_run = false`, so they go straight to the chat.
+     */
+    fun shouldShowOnboarding(): Boolean =
+        !sharedPreferences.getBoolean(KEY_ONBOARDING_DONE, false) && sharedPreferences.getBoolean("is_first_run", true)
+
+    fun setOnboardingComplete() {
+        sharedPreferences.edit()
+            .putBoolean(KEY_ONBOARDING_DONE, true)
+            .putBoolean("is_first_run", false)
+            .apply()
+    }
+
     fun isAutoCleanupEnabled(): Boolean {
         return sharedPreferences.getBoolean("auto_cleanup_enabled", false)
     }
@@ -251,5 +265,9 @@ class UserPreferences @Inject constructor(
             sharedPreferences.edit().putString("sync_device_id", id).apply()
         }
         return id
+    }
+
+    private companion object {
+        const val KEY_ONBOARDING_DONE = "onboarding_complete"
     }
 }

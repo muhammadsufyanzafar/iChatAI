@@ -5,8 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zafar.ichatai.data.local.UserPreferences
-import com.zafar.ichatai.network.GitHubApiService
-import com.zafar.ichatai.network.GitHubIssueRequest
+import com.zafar.ichatai.network.ServerApi
+import com.zafar.ichatai.network.ServerFeedback
 import com.zafar.ichatai.utils.DeviceInfoCollector
 import com.zafar.ichatai.utils.NavigationTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,7 +29,7 @@ data class FeedbackUiState(
 class FeedbackViewModel @Inject constructor(
     private val application: Application,
     private val userPreferences: UserPreferences,
-    private val gitHubApiService: GitHubApiService
+    private val api: ServerApi
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedbackUiState())
@@ -76,14 +76,6 @@ class FeedbackViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                if (com.zafar.ichatai.BuildConfig.GITHUB_TOKEN.isBlank() ||
-                    com.zafar.ichatai.BuildConfig.GITHUB_OWNER.isBlank() ||
-                    com.zafar.ichatai.BuildConfig.GITHUB_REPO.isBlank()
-                ) {
-                    _uiState.update { it.copy(isSubmitting = false, submitSuccess = false) }
-                    return@launch
-                }
-
                 val telemetry = DeviceInfoCollector.collectTelemetry(
                     application,
                     userPreferences,
@@ -102,25 +94,13 @@ class FeedbackViewModel @Inject constructor(
                 }
 
                 val anonymousTag = userPreferences.getDeviceId().take(8)
-                val request = GitHubIssueRequest(
-                    title = "[${currentState.selectedCategory}] App Feedback (#$anonymousTag)",
-                    body = issueBody.toString(),
-                    labels = listOf("feedback", currentState.selectedCategory.lowercase().replace(" ", "-"))
+                api.feedback(
+                    ServerFeedback(
+                        title = "[${currentState.selectedCategory}] App Feedback (#$anonymousTag)",
+                        body = issueBody.toString()
+                    )
                 )
-
-                val response = gitHubApiService.createIssue(
-                    owner = com.zafar.ichatai.BuildConfig.GITHUB_OWNER,
-                    repo = com.zafar.ichatai.BuildConfig.GITHUB_REPO,
-                    token = "Bearer ${com.zafar.ichatai.BuildConfig.GITHUB_TOKEN}",
-                    request = request
-                )
-
-                if (response.isSuccessful) {
-                    response.body()?.close()
-                    _uiState.update { it.copy(isSubmitting = false, submitSuccess = true) }
-                } else {
-                    _uiState.update { it.copy(isSubmitting = false, submitSuccess = false) }
-                }
+                _uiState.update { it.copy(isSubmitting = false, submitSuccess = true) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isSubmitting = false, submitSuccess = false) }
             }

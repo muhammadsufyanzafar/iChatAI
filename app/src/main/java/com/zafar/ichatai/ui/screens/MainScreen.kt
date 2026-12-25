@@ -1,14 +1,14 @@
 package com.zafar.ichatai.ui.screens
 
 import android.content.ClipData
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -84,16 +85,19 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
+import com.zafar.ichatai.data.repository.AttachmentStore
 import com.zafar.ichatai.ui.chat.AssistantMessage
 import com.zafar.ichatai.ui.chat.ChatOptionsMenu
 import com.zafar.ichatai.ui.chat.ChatTopBar
 import com.zafar.ichatai.ui.chat.Composer
 import com.zafar.ichatai.ui.chat.ConfirmDialog
 import com.zafar.ichatai.ui.chat.HomeContent
+import com.zafar.ichatai.ui.chat.ReportDialog
 import com.zafar.ichatai.ui.chat.TextInputDialog
 import com.zafar.ichatai.ui.chat.UserMessage
 import com.zafar.ichatai.ui.chat.errorMessageRes
 import com.zafar.ichatai.ui.components.NavDrawerContent
+import com.zafar.ichatai.ui.components.ServerNotices
 import com.zafar.ichatai.ui.theme.Spacing
 import com.zafar.ichatai.utils.NotificationHelper
 import com.zafar.ichatai.viewmodel.ChatEvent
@@ -101,12 +105,10 @@ import com.zafar.ichatai.viewmodel.ChatMessageUi
 import com.zafar.ichatai.viewmodel.ChatViewModel
 import com.zafar.ichatai.viewmodel.ConversationListViewModel
 import com.zafar.ichatai.viewmodel.CreditsViewModel
+import com.zafar.ichatai.viewmodel.ServerConfigViewModel
 import com.zafar.ichatai.viewmodel.UserViewModel
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.FileOutputStream
 
-private const val MAX_ATTACHMENTS = 3
 
 /** The chat screen: drawer, top bar, home (new chat) or conversation, and the composer. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,6 +118,7 @@ fun MainScreen(
     conversationsViewModel: ConversationListViewModel = hiltViewModel(),
     userViewModel: UserViewModel = hiltViewModel(),
     creditsViewModel: CreditsViewModel = hiltViewModel(),
+    serverConfigViewModel: ServerConfigViewModel = hiltViewModel(),
     onNavigateToHistory: () -> Unit = {},
     onNavigateToFavorites: () -> Unit = {},
     onNavigateToArchived: () -> Unit = {},
@@ -132,15 +135,19 @@ fun MainScreen(
     val state by viewModel.uiState.collectAsState()
     val inputText by viewModel.inputText.collectAsState()
     val attachments by viewModel.selectedAttachments.collectAsState()
+    val isAttaching by viewModel.isAttaching.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val currentLanguage by viewModel.currentLanguage.collectAsState()
-    val totalCredits by creditsViewModel.totalCredits.collectAsState()
+    val account by creditsViewModel.account.collectAsState()
+    val totalCredits = account.credits
     val userName by userViewModel.userName.collectAsState()
     val userAvatarUri by userViewModel.avatarUri.collectAsState()
     val userGender by userViewModel.gender.collectAsState()
     val drawerQuery by conversationsViewModel.searchQuery.collectAsState()
     val recent by conversationsViewModel.recentConversations.collectAsState()
     val searchResults by conversationsViewModel.chatHistory.collectAsState()
+    val serverConfig by serverConfigViewModel.config.collectAsState()
+    val dismissedAnnouncement by serverConfigViewModel.dismissedAnnouncement.collectAsState()
 
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -158,6 +165,7 @@ fun MainScreen(
     var showDelete by remember { mutableStateOf(false) }
     var actionTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var reportTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val copiedText = stringResource(R.string.copied_to_clipboard)
     val copy: (String) -> Unit = { text ->
@@ -184,6 +192,11 @@ fun MainScreen(
         if (totalCredits in 1..4) NotificationHelper.showLowCreditsNotification(context)
     }
 
+    // A paid reply (or one refused for lack of credits) changes what the balance should show.
+    LaunchedEffect(state.isGenerating) {
+        if (!state.isGenerating && (state.model?.credits ?: 0) > 0) creditsViewModel.refresh()
+    }
+
     // The global memory switch lives in another screen; re-read it when we come back.
     LaunchedEffect(Unit) { viewModel.refreshGlobalMemorySetting() }
 
@@ -192,6 +205,7 @@ fun MainScreen(
             val message = when (event) {
                 ChatEvent.Busy -> context.getString(R.string.busy_generating)
                 is ChatEvent.Rejected -> context.getString(errorMessageRes(event.code))
+                is ChatEvent.Notice -> context.getString(event.message)
                 is ChatEvent.SwitchedModel -> context.getString(R.string.switched_model, event.modelName)
             }
             snackbar.showSnackbar(message)
@@ -209,14 +223,22 @@ fun MainScreen(
 
     // ---------------------------------------------------------------- attachments
 
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        viewModel.onImageSelected(uri)
+    val pickPhotos = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(AttachmentStore.MAX_ATTACHMENTS), viewModel::attach
+    )
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), viewModel::attach)
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        if (saved) viewModel.attach(listOf(AttachmentStore.cameraUri(context)))
     }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) viewModel.onImageSelected(saveCameraBitmap(context, bitmap))
+    fun open(app: () -> Unit) {
+        try {
+            app()
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, context.getString(R.string.no_app_for_this), Toast.LENGTH_SHORT).show()
+        }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) takePicture.launch(null)
+        if (granted) open { takePicture.launch(AttachmentStore.cameraUri(context)) }
         else Toast.makeText(context, context.getString(R.string.camera_permission_denied), Toast.LENGTH_SHORT).show()
     }
 
@@ -301,6 +323,12 @@ fun MainScreen(
             }
         )
     }
+    reportTargetId?.let { id ->
+        ReportDialog(
+            onDismiss = { reportTargetId = null },
+            onSend = { reason, details -> viewModel.report(id, reason, details); reportTargetId = null }
+        )
+    }
     val actionTarget = actionTargetId?.let { id -> state.messages.firstOrNull { it.id == id } }
     if (actionTarget != null) {
         ModalBottomSheet(onDismissRequest = { actionTargetId = null }, sheetState = rememberModalBottomSheetState()) {
@@ -322,17 +350,21 @@ fun MainScreen(
     if (showAttachmentSheet) {
         ModalBottomSheet(onDismissRequest = { showAttachmentSheet = false }, sheetState = rememberModalBottomSheetState()) {
             Column(Modifier.navigationBarsPadding().padding(bottom = Spacing.md)) {
-                SheetAction(Icons.Outlined.CameraAlt, stringResource(R.string.camera)) {
-                    showAttachmentSheet = false
-                    cameraPermission.launch(android.Manifest.permission.CAMERA)
+                if (serverConfig.features.images) {
+                    SheetAction(Icons.Outlined.CameraAlt, stringResource(R.string.camera)) {
+                        showAttachmentSheet = false
+                        cameraPermission.launch(android.Manifest.permission.CAMERA)
+                    }
+                    SheetAction(Icons.Outlined.Image, stringResource(R.string.gallery)) {
+                        showAttachmentSheet = false
+                        open { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    }
                 }
-                SheetAction(Icons.Outlined.Image, stringResource(R.string.gallery)) {
-                    showAttachmentSheet = false
-                    pickImage.launch("image/*")
-                }
-                SheetAction(Icons.AutoMirrored.Outlined.InsertDriveFile, stringResource(R.string.files)) {
-                    showAttachmentSheet = false
-                    pickImage.launch("image/*")
+                if (serverConfig.features.files) {
+                    SheetAction(Icons.AutoMirrored.Outlined.InsertDriveFile, stringResource(R.string.files_pdf_text)) {
+                        showAttachmentSheet = false
+                        open { pickFiles.launch("*/*") } // the content decides, not the reported type
+                    }
                 }
             }
         }
@@ -353,6 +385,7 @@ fun MainScreen(
                 conversations = if (drawerQuery.isBlank()) recent else searchResults,
                 currentSessionId = state.sessionId,
                 searchQuery = drawerQuery,
+                features = serverConfig.features,
                 onSearchQueryChange = conversationsViewModel::onSearchQueryChange,
                 onNewChat = { closeDrawerThen(viewModel::createNewChat) },
                 onChatClick = { id -> closeDrawerThen { viewModel.loadChat(id) } },
@@ -382,7 +415,7 @@ fun MainScreen(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
-                Column {
+                Column(Modifier.statusBarsPadding()) {
                     Box {
                         ChatTopBar(
                             title = state.title,
@@ -423,6 +456,7 @@ fun MainScreen(
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) { OfflineBanner() }
+                    ServerNotices(serverConfig, dismissedAnnouncement, serverConfigViewModel::dismiss)
                 }
             },
             bottomBar = {
@@ -437,11 +471,12 @@ fun MainScreen(
                         viewModel.send()
                     },
                     onStop = viewModel::stopGeneration,
-                    onAddAttachment = {
-                        if (attachments.size < MAX_ATTACHMENTS) showAttachmentSheet = true
+                    isAttaching = isAttaching,
+                    onAddAttachment = if (!serverConfig.features.images && !serverConfig.features.files) null else ({
+                        if (attachments.size < AttachmentStore.MAX_ATTACHMENTS) showAttachmentSheet = true
                         else Toast.makeText(context, context.getString(R.string.max_attachments_reached), Toast.LENGTH_SHORT).show()
-                    },
-                    onRemoveAttachment = viewModel::removeSelectedImage,
+                    }),
+                    onRemoveAttachment = viewModel::removeAttachment,
                     modifier = Modifier
                         .navigationBarsPadding()
                         .padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -480,7 +515,8 @@ fun MainScreen(
                         onCopy = copy,
                         onShare = { share(it, R.string.share_message_title) },
                         onRegenerate = { id -> followBottom = true; viewModel.regenerate(id) },
-                        onTryModel = { id, modelId -> followBottom = true; viewModel.retryWithModel(id, modelId) }
+                        onTryModel = { id, modelId -> followBottom = true; viewModel.retryWithModel(id, modelId) },
+                        onReport = { reportTargetId = it }
                     )
 
                     AnimatedVisibility(
@@ -519,7 +555,8 @@ private fun MessageList(
     onCopy: (String) -> Unit,
     onShare: (String) -> Unit,
     onRegenerate: (Long) -> Unit,
-    onTryModel: (Long, String) -> Unit
+    onTryModel: (Long, String) -> Unit,
+    onReport: (Long) -> Unit
 ) {
     val modelNames = remember(state.models) { state.models.associate { it.id to it.displayName } }
     val lastAssistantId = state.messages.lastOrNull { !it.isUser }?.id
@@ -553,7 +590,8 @@ private fun MessageList(
                     onCopy = onCopy,
                     onShare = onShare,
                     onRegenerate = { onRegenerate(message.id) },
-                    onTryModel = { onTryModel(message.id, it.id) }
+                    onTryModel = { onTryModel(message.id, it.id) },
+                    onReport = { onReport(message.id) }
                 )
             }
         }
@@ -615,10 +653,3 @@ private fun shareText(context: Context, text: String, title: String) {
     context.startActivity(Intent.createChooser(intent, title))
 }
 
-/** Camera previews are written to the cache so they can be attached like any other image. */
-private fun saveCameraBitmap(context: Context, bitmap: Bitmap): Uri? = runCatching {
-    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-    val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
-    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-    Uri.fromFile(file)
-}.getOrNull()

@@ -23,18 +23,19 @@ import kotlin.math.min
 import kotlin.random.Random
 
 /**
- * OpenRouter chat-completions client.
+ * Chat-completions client for the iChatAI server, which speaks OpenRouter's format and adds the API key itself.
  *
  * - Streaming (SSE) and non-streaming requests.
  * - Bounded automatic retries ([maxRetries]) for transient failures, *only before the first streamed
  *   token*, honouring `Retry-After` (capped), so a partially shown answer is never duplicated.
  * - Coroutine cancellation closes the HTTP call immediately (used by "Stop generating").
- * - Every failure is mapped to a typed [AiException]; the API key is never included in messages.
+ * - Every failure is mapped to a typed [AiException].
  */
 class OpenRouterClient(
     private val httpClient: OkHttpClient,
     private val gson: Gson = Gson(),
-    private val baseUrl: String = DEFAULT_BASE_URL,
+    /** Ends with "/"; blank while no server is configured. */
+    private val baseUrl: String,
     private val maxRetries: Int = 2,
     private val retryDelay: suspend (Long) -> Unit = { delay(it) }
 ) {
@@ -45,34 +46,17 @@ class OpenRouterClient(
      */
     suspend fun streamChat(
         request: ChatCompletionRequest,
-        apiKey: String,
         onDelta: (String) -> Unit
     ): CompletionResult = withRetries { attemptStarted ->
-        executeStreaming(request.copy(stream = true), apiKey) { delta ->
+        executeStreaming(request.copy(stream = true)) { delta ->
             attemptStarted()
             onDelta(delta)
         }
     }
 
-    /** Non-streaming completion: used for background tasks such as summarization. */
-    suspend fun complete(request: ChatCompletionRequest, apiKey: String): CompletionResult =
-        withRetries { _ -> executeBlocking(request.copy(stream = false), apiKey) }
-
-    /** Public model catalogue (no auth, no tokens). Returns null on any failure. */
-    suspend fun fetchModelCatalog(): List<OpenRouterModelInfo>? = withContext(Dispatchers.IO) {
-        try {
-            val call = httpClient.newCall(Request.Builder().url(baseUrl + "models").get().build())
-            call.execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                val body = response.body?.string() ?: return@withContext null
-                gson.fromJson(body, OpenRouterModelList::class.java)?.data
-            }
-        } catch (e: IOException) {
-            null
-        } catch (e: JsonParseException) {
-            null
-        }
-    }
+    /** Non-streaming completion for conversation summaries: the server neither charges nor counts them. */
+    suspend fun complete(request: ChatCompletionRequest): CompletionResult =
+        withRetries { _ -> executeBlocking(request.copy(stream = false)) }
 
     // ---------------------------------------------------------------- internals
 
@@ -102,9 +86,9 @@ class OpenRouterClient(
         return min(base + Random.nextLong(0, 500), MAX_RETRY_WAIT_MS)
     }
 
-    private suspend fun executeBlocking(request: ChatCompletionRequest, apiKey: String): CompletionResult =
+    private suspend fun executeBlocking(request: ChatCompletionRequest): CompletionResult =
         withContext(Dispatchers.IO) {
-            val call = newCall(request, apiKey)
+            val call = newCall(request, kind = "summary")
             runCancellable(call) {
                 call.execute().use { response ->
                     if (!response.isSuccessful) throw mapHttpError(response)
@@ -122,10 +106,9 @@ class OpenRouterClient(
 
     private suspend fun executeStreaming(
         request: ChatCompletionRequest,
-        apiKey: String,
         onDelta: (String) -> Unit
     ): CompletionResult = withContext(Dispatchers.IO) {
-        val call = newCall(request, apiKey)
+        val call = newCall(request, kind = "chat")
         runCancellable(call) {
             call.execute().use { response ->
                 if (!response.isSuccessful) throw mapHttpError(response)
@@ -193,6 +176,8 @@ class OpenRouterClient(
             // Thrown when the call is cancelled mid-read; surface cancellation if that's what happened.
             currentCoroutineContext().ensureActive()
             throw AiException.Timeout(e)
+        } catch (e: SignInFailedException) {
+            throw AiException.Unauthorized(e.message)
         } catch (e: IOException) {
             currentCoroutineContext().ensureActive()
             if (call.isCanceled()) throw CancellationException("Request cancelled")
@@ -204,15 +189,12 @@ class OpenRouterClient(
         }
     }
 
-    private fun newCall(request: ChatCompletionRequest, apiKey: String): Call {
-        val key = apiKey.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
-        if (key.isBlank()) throw AiException.MissingApiKey()
+    private fun newCall(request: ChatCompletionRequest, kind: String): Call {
+        if (baseUrl.isBlank()) throw AiException.MissingApiKey()
         val body = gson.toJson(request).toRequestBody(JSON)
         val httpRequest = Request.Builder()
             .url(baseUrl + "chat/completions")
-            .header("Authorization", "Bearer $key")
-            .header("HTTP-Referer", REFERER)
-            .header("X-Title", APP_TITLE)
+            .header("X-Request-Kind", kind)
             .header("Accept", if (request.stream) "text/event-stream" else "application/json")
             .post(body)
             .build()
@@ -244,6 +226,15 @@ class OpenRouterClient(
         val code = (error.code as? Number)?.toInt() ?: (error.code as? String)?.toIntOrNull() ?: httpCode
         val message = error.message?.take(300)
         val lower = message.orEmpty().lowercase()
+        // Reasons the server gives itself; anything else was passed on from the AI provider.
+        when (error.reason) {
+            "blocked", "app_check" -> return AiException.NotAllowed(message)
+            "feature_off" -> return AiException.FeatureOff(message)
+            "maintenance" -> return AiException.Maintenance(message)
+            "too_large" -> return AiException.AttachmentTooLarge()
+            "provider_credits" -> return AiException.ProviderUnavailable(code, message)
+            "daily_limit", "shared_daily_limit" -> return AiException.DailyLimitReached(resetAtMillis, message)
+        }
         return when {
             lower.contains("context length") || lower.contains("maximum context") ||
                 lower.contains("too many tokens") || lower.contains("context_length") ->
@@ -273,11 +264,7 @@ class OpenRouterClient(
         return headers["X-RateLimit-Reset"]?.toString()?.trim()?.toDoubleOrNull()?.toLong()
     }
 
-    companion object {
-        const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1/"
-        /** Same attribution values the app has always sent (kept so OpenRouter app stats stay continuous). */
-        private const val REFERER = "com.zafar.ichatai"
-        private const val APP_TITLE = "iChatAI"
+    private companion object {
         private const val MAX_RETRY_WAIT_MS = 20_000L
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }

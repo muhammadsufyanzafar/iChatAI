@@ -4,13 +4,19 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zafar.ichatai.data.local.AppDatabase
 import com.zafar.ichatai.data.local.UserPreferences
 import com.zafar.ichatai.data.local.entity.UserEntity
+import com.zafar.ichatai.data.repository.AttachmentStore
+import com.zafar.ichatai.data.repository.CreditRepository
+import com.zafar.ichatai.network.FirebaseIdentity
+import com.zafar.ichatai.network.ServerApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +37,10 @@ import kotlin.random.Random
 class UserViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userPreferences: UserPreferences,
-    private val database: AppDatabase
+    private val database: AppDatabase,
+    private val attachments: AttachmentStore,
+    private val credits: CreditRepository,
+    private val identity: FirebaseIdentity
 ) : ViewModel() {
 
     private val userDao = database.userDao()
@@ -183,11 +192,24 @@ class UserViewModel @Inject constructor(
         )
     }
 
-    fun deleteAccount(onComplete: () -> Unit) {
+    /** Erases everything, on the server and on the phone. Nothing is erased when the server can't be reached. */
+    fun deleteAccount(onFailed: () -> Unit, onComplete: () -> Unit) {
         viewModelScope.launch {
+            if (ServerApi.BASE_URL.isNotEmpty()) {
+                try {
+                    credits.deleteAccount()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onFailed()
+                    return@launch
+                }
+                runCatching { identity.delete() }.onFailure { Log.w("Account", "Firebase account not deleted", it) }
+            }
             userPreferences.clearAllData()
             withContext(Dispatchers.IO) {
                 database.clearAllTables()
+                attachments.deleteAll()
                 // Clear internal files
                 context.filesDir.listFiles { _, name -> name.startsWith("user_avatar_") }?.forEach { it.delete() }
             }
@@ -198,4 +220,8 @@ class UserViewModel @Inject constructor(
     fun isFirstRun() = userPreferences.isFirstRun()
 
     fun setFirstRunComplete() = userPreferences.setFirstRunComplete()
+
+    fun shouldShowOnboarding() = userPreferences.shouldShowOnboarding()
+
+    fun completeOnboarding() = userPreferences.setOnboardingComplete()
 }

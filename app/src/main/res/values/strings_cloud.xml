@@ -133,4 +133,12 @@
     <string name="profile_danger_zone">Danger zone</string>
     <string name="profile_delete_sub">Erase all chats, memories, prompts and settings from this device</string>
     <string name="profile_name_required">Name can’t be empty</string>
+    <string name="help_no_faqs">Help articles couldn’t be loaded. Contact us below and we’ll help you directly.</string>
+    <string name="help_expanded">Expanded</string>
+    <string name="help_collapsed">Collapsed</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_build">Version %1$s (build %2$d)</string>
+    <string name="about_legal">Legal</string>
+    <string name="terms_full_versions">Full versions online</string>
+    <string name="notification_sync_failed_title">Cloud backup failed</string>
 </resources>

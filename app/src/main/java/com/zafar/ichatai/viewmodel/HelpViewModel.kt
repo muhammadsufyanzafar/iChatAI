@@ -16,8 +16,9 @@ class HelpViewModel @Inject constructor(
     private val repository: HelpRepository
 ) : ViewModel() {
 
-    private val _faqs = MutableStateFlow<List<FaqData>>(emptyList())
-    val faqs: StateFlow<List<FaqData>> = _faqs.asStateFlow()
+    /** Null while loading; an empty list means none could be loaded. */
+    private val _faqs = MutableStateFlow<List<FaqData>?>(null)
+    val faqs: StateFlow<List<FaqData>?> = _faqs.asStateFlow()
 
     init {
         loadFaqs()
@@ -25,7 +26,7 @@ class HelpViewModel @Inject constructor(
 
     private fun loadFaqs() {
         viewModelScope.launch {
-            _faqs.value = repository.getFaqs()
+            _faqs.value = runCatching { repository.getFaqs() }.getOrDefault(emptyList())
         }
     }
 }
