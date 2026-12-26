@@ -35,20 +35,52 @@
     <string name="image_count">%1$d image(s)</string>
 
     <!-- Errors (shown on failed replies) -->
-    <string name="error_missing_api_key">The AI service isn\'t configured on this build.</string>
-    <string name="error_unauthorized">The AI service rejected the app\'s credentials. Please update iChatAI or try later.</string>
-    <string name="error_rate_limited">This free model is busy right now (rate limit). Wait a moment, retry, or try another model.</string>
-    <string name="error_daily_limit">Today’s free AI limit has been reached, for every free model. It resets daily at 00:00 UTC. Please try again later.</string>
+    <string name="error_missing_api_key">This build of iChatAI has no server address, so chat is unavailable.</string>
+    <string name="error_unauthorized">The server couldn\'t identify this app. Check that your phone\'s date and time are right, then try again.</string>
+    <string name="error_rate_limited">This model is busy right now. Wait a moment and retry, or try another model.</string>
+    <string name="error_daily_limit">Today’s message limit has been reached. It resets at 00:00 UTC.</string>
     <string name="error_provider_unavailable">The model provider is temporarily unavailable.</string>
     <string name="error_model_unavailable">This model isn\'t available at the moment.</string>
     <string name="error_context_too_long">This conversation is too long for the model. Start a new chat or switch to a model with a larger context.</string>
     <string name="error_content_rejected">The provider declined this request.</string>
-    <string name="error_insufficient_credits">This model isn\'t available for free right now.</string>
+    <string name="error_insufficient_credits">You don\'t have enough credits for this model. Earn more under AI Credits, or switch to a free model.</string>
     <string name="error_empty_response">The model returned an empty answer.</string>
     <string name="error_timeout">The request timed out.</string>
     <string name="error_network">You seem to be offline. Check your connection.</string>
     <string name="error_vision_not_supported">The selected model can\'t read images. Switch to a vision model.</string>
     <string name="error_interrupted">The reply was interrupted.</string>
+    <string name="error_not_allowed">The server doesn\'t accept messages from this app or account. If you think this is a mistake, contact support.</string>
+    <string name="error_feature_off">This feature is turned off at the moment.</string>
+    <string name="error_maintenance">iChatAI is paused for maintenance. Your chats are safe. Please try again soon.</string>
+    <string name="error_attachment_too_large">These attachments are too large to send together. Remove one and try again.</string>
+    <string name="error_attachment_unsupported">This file type can\'t be sent. Choose a photo, a PDF or a text file.</string>
+    <string name="report_title">Report this reply</string>
+    <string name="report_harmful">Harmful or dangerous</string>
+    <string name="report_hateful">Hateful or abusive</string>
+    <string name="report_sexual">Sexual content</string>
+    <string name="report_wrong">Wrong or misleading</string>
+    <string name="report_other">Something else</string>
+    <string name="report_details">What is wrong with it? (optional)</string>
+    <string name="report_privacy">Only this reply and your note are sent. The rest of the chat stays on your phone.</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sent">Report sent. Thank you.</string>
+    <string name="report_too_many">You have sent many reports today. Try again tomorrow.</string>
+    <string name="attached_photo">Attached photo</string>
+    <string name="files_pdf_text">Files (PDF or text)</string>
+    <string name="no_app_for_this">No app on this phone can do that.</string>
+    <string name="error_attachment_unreadable">An attachment could not be read. Remove it and attach it again.</string>
+    <string name="maintenance_title">Paused for maintenance</string>
+    <string name="announcement_open">Learn more</string>
+    <string name="already_checked_in">You have already checked in today. Come back tomorrow.</string>
+    <string name="ad_not_ready">No ad is ready yet. Try again in a moment.</string>
+    <string name="ad_limit_reached">That was the last ad reward for today. Come back tomorrow.</string>
+    <string name="credit_message">Reply from %1$s</string>
+    <string name="credit_import">Balance from before this update</string>
+    <string name="credit_merge">Moved from your other phone or sign-in</string>
+    <string name="credit_signup">Welcome credits</string>
+    <string name="credit_admin">Adjusted by iChatAI</string>
+    <string name="delete_account_failed">Nothing was deleted: the server can\'t be reached. Check your connection and try again.</string>
+    <string name="server_unreachable">The server can\'t be reached. Check your connection and try again.</string>
     <string name="error_unknown">Something went wrong.</string>
 
     <!-- Home -->
@@ -68,6 +100,10 @@
     <string name="model_context">%1$s context</string>
     <string name="model_vision">Vision</string>
     <string name="model_free">Free</string>
+    <plurals name="model_credits">
+        <item quantity="one">%d credit per reply</item>
+        <item quantity="other">%d credits per reply</item>
+    </plurals>
     <string name="model_unknown_limits">Limits unknown · conservative budget</string>
 
     <!-- Chat options -->

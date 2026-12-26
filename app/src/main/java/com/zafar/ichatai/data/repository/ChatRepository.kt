@@ -9,7 +9,9 @@ import com.zafar.ichatai.data.local.entity.ChatSessionEntity
 import com.zafar.ichatai.data.local.entity.ChatSessionWithCount
 import com.zafar.ichatai.data.local.entity.MessageStatus
 import com.zafar.ichatai.network.ApiRole
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /** Ids produced by appending a user turn. */
 data class TurnIds(val sessionId: Long, val userMessageId: Long, val assistantMessageId: Long)
@@ -20,7 +22,8 @@ data class TurnIds(val sessionId: Long, val userMessageId: Long, val assistantMe
  */
 class ChatRepository(
     private val database: AppDatabase,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val deleteFiles: (List<Uri>) -> Unit = {}
 ) {
     private val dao: ChatDao = database.chatDao()
 
@@ -190,8 +193,15 @@ class ChatRepository(
 
     suspend fun setMemoryEnabled(sessionId: Long, enabled: Boolean) = dao.updateMemoryEnabled(sessionId, enabled)
 
-    /** Deletes the conversation, its messages (cascade) and their FTS rows (triggers). */
-    suspend fun deleteSession(sessionId: Long) = dao.deleteSession(sessionId)
+    /** Deletes the conversation, its messages (cascade), their FTS rows (triggers) and attached files. */
+    suspend fun deleteSession(sessionId: Long) {
+        val files = dao.getMessagesListBySessionId(sessionId).flatMap { it.imageUris }
+        dao.deleteSession(sessionId)
+        withContext(Dispatchers.IO) { deleteFiles(files) }
+    }
+
+    /** Every photo and file some message still shows. */
+    suspend fun attachmentsInUse(): List<Uri> = dao.getMessagesWithAttachments().flatMap { it.imageUris }
 
     suspend fun deleteAll() = database.withTransaction {
         dao.deleteAllMessages()

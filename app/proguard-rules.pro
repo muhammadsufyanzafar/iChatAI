@@ -22,38 +22,40 @@
 # Project Data Models (Gson / Room / Sync Serialization Only)
 # ============================================================
 
--keep class com.zafar.ichatai.data.AIModel { *; }
 -keep class com.zafar.ichatai.data.BackupPackage { *; }
 -keep class com.zafar.ichatai.data.SyncManifest { *; }
 -keep class com.zafar.ichatai.data.FaqJson { *; }
 -keep class com.zafar.ichatai.data.local.entity.** { *; }
--keep class com.zafar.ichatai.network.GitHubIssueRequest { *; }
+# Server request/response types (matches their nested classes too)
+-keep class com.zafar.ichatai.network.Server* { *; }
 
-# OpenRouter request/response DTOs (Gson reflection; streamed chunks and model catalog)
+# Chat request/response DTOs (Gson reflection; streamed chunks)
 -keep class com.zafar.ichatai.network.ChatCompletionRequest { *; }
 -keep class com.zafar.ichatai.network.UsageOption { *; }
 -keep class com.zafar.ichatai.network.ApiChatMessage { *; }
 -keep class com.zafar.ichatai.network.ApiContentPart { *; }
 -keep class com.zafar.ichatai.network.ApiImageUrl { *; }
+-keep class com.zafar.ichatai.network.ApiFile { *; }
 -keep class com.zafar.ichatai.network.ChatCompletionResponse { *; }
 -keep class com.zafar.ichatai.network.ApiChoice { *; }
 -keep class com.zafar.ichatai.network.ApiResponseMessage { *; }
 -keep class com.zafar.ichatai.network.ApiUsage { *; }
 -keep class com.zafar.ichatai.network.ApiError { *; }
 -keep class com.zafar.ichatai.network.ApiErrorEnvelope { *; }
--keep class com.zafar.ichatai.network.OpenRouterModel** { *; }
 
-# Backup payloads, cached model metadata and parsed summaries (Gson reflection)
+# Backup payloads and parsed summaries (Gson reflection)
 -keep class com.zafar.ichatai.data.backup.BackupMessage { *; }
 -keep class com.zafar.ichatai.data.backup.BackupMemory { *; }
--keep class com.zafar.ichatai.ai.ModelMetadata { *; }
 -keep class com.zafar.ichatai.ai.SummaryLogic$Raw* { *; }
 
 # ============================================================
 # Retrofit 2 & OkHttp 3
 # ============================================================
 
--keep interface com.zafar.ichatai.network.GitHubApiService { *; }
+# Retrofit 2.9 doesn't ship these: without them R8 strips the types suspend functions return.
+-keep,allowobfuscation,allowshrinking interface retrofit2.Call
+-keep,allowobfuscation,allowshrinking class retrofit2.Response
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
 -dontwarn retrofit2.**
 -dontwarn okhttp3.**
 -dontwarn okio.**

@@ -3,7 +3,7 @@ package com.zafar.ichatai.network
 import com.google.gson.annotations.SerializedName
 
 /*
- * Wire models for the OpenRouter (OpenAI-compatible) chat completions API.
+ * Wire models for the OpenRouter (OpenAI-compatible) chat completions API, which our server also speaks.
  * Kept separate from Room entities and UI models so each layer can evolve independently.
  * All classes are kept by R8 (see proguard-rules.pro) because Gson reflects on them.
  */
@@ -29,7 +29,7 @@ data class UsageOption(@SerializedName("include") val include: Boolean)
 
 /**
  * A chat message. [content] is either a plain [String] (text only: the most widely supported form)
- * or a list of [ApiContentPart] when images are attached.
+ * or a list of [ApiContentPart] when photos or files are attached.
  */
 data class ApiChatMessage(
     @SerializedName("role") val role: String,
@@ -38,14 +38,8 @@ data class ApiChatMessage(
     companion object {
         fun text(role: String, text: String) = ApiChatMessage(role, text)
 
-        fun withImages(role: String, text: String, imageDataUrls: List<String>): ApiChatMessage {
-            if (imageDataUrls.isEmpty()) return text(role, text)
-            val parts = buildList {
-                add(ApiContentPart(type = "text", text = text))
-                imageDataUrls.forEach { add(ApiContentPart(type = "image_url", imageUrl = ApiImageUrl(it))) }
-            }
-            return ApiChatMessage(role, parts)
-        }
+        fun withParts(role: String, text: String, parts: List<ApiContentPart>): ApiChatMessage =
+            if (parts.isEmpty()) text(role, text) else ApiChatMessage(role, listOf(ApiContentPart(type = "text", text = text)) + parts)
     }
 
     /** Plain text of this message, used for token estimation and tests. */
@@ -63,10 +57,13 @@ data class ApiChatMessage(
 data class ApiContentPart(
     @SerializedName("type") val type: String,
     @SerializedName("text") val text: String? = null,
-    @SerializedName("image_url") val imageUrl: ApiImageUrl? = null
+    @SerializedName("image_url") val imageUrl: ApiImageUrl? = null,
+    @SerializedName("file") val file: ApiFile? = null
 )
 
 data class ApiImageUrl(@SerializedName("url") val url: String)
+
+data class ApiFile(@SerializedName("filename") val filename: String, @SerializedName("file_data") val fileData: String)
 
 data class ChatCompletionResponse(
     @SerializedName("id") val id: String? = null,
@@ -98,36 +95,12 @@ data class ApiError(
     @SerializedName("code") val code: Any? = null,
     @SerializedName("message") val message: String? = null,
     @SerializedName("metadata") val metadata: Map<String, Any?>? = null
-)
+) {
+    /** Set by our server on every error it raises itself, e.g. `out_of_credits`. */
+    val reason: String? get() = metadata?.get("reason") as? String
+}
 
 data class ApiErrorEnvelope(@SerializedName("error") val error: ApiError? = null)
-
-/** Subset of `GET /api/v1/models` used to learn real model limits and capabilities. */
-data class OpenRouterModelList(@SerializedName("data") val data: List<OpenRouterModelInfo>? = null)
-
-data class OpenRouterModelInfo(
-    @SerializedName("id") val id: String? = null,
-    @SerializedName("name") val name: String? = null,
-    @SerializedName("context_length") val contextLength: Int? = null,
-    @SerializedName("pricing") val pricing: OpenRouterPricing? = null,
-    @SerializedName("architecture") val architecture: OpenRouterArchitecture? = null,
-    @SerializedName("top_provider") val topProvider: OpenRouterTopProvider? = null
-)
-
-data class OpenRouterPricing(
-    @SerializedName("prompt") val prompt: String? = null,
-    @SerializedName("completion") val completion: String? = null
-)
-
-data class OpenRouterArchitecture(
-    @SerializedName("input_modalities") val inputModalities: List<String>? = null,
-    @SerializedName("modality") val modality: String? = null
-)
-
-data class OpenRouterTopProvider(
-    @SerializedName("context_length") val contextLength: Int? = null,
-    @SerializedName("max_completion_tokens") val maxCompletionTokens: Int? = null
-)
 
 /** Result of one completed (or stopped) completion. */
 data class CompletionResult(

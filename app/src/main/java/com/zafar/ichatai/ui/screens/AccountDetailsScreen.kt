@@ -11,7 +11,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -156,7 +155,7 @@ fun AccountDetailsScreen(
         showAvatarSheet = false
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) cameraLauncher.launch() else notify(R.string.camera_permission_required)
+        if (granted) cameraLauncher.launch(null) else notify(R.string.camera_permission_required)
     }
 
     if (showFullScreenAvatar) {
@@ -191,7 +190,7 @@ fun AccountDetailsScreen(
                     }
                     AvatarOption(Icons.Outlined.CameraAlt, stringResource(R.string.camera), Modifier.weight(1f)) {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                            cameraLauncher.launch()
+                            cameraLauncher.launch(null)
                         } else {
                             cameraPermission.launch(Manifest.permission.CAMERA)
                         }
@@ -266,7 +265,7 @@ fun AccountDetailsScreen(
             message = stringResource(R.string.delete_account_msg),
             confirmLabel = stringResource(R.string.delete_all_data),
             onDismiss = { dialog = null },
-            onConfirm = { dialog = null; viewModel.deleteAccount(onAccountDeleted) }
+            onConfirm = { dialog = null; viewModel.deleteAccount(onFailed = { notify(R.string.delete_account_failed) }, onComplete = onAccountDeleted) }
         )
         null -> Unit
     }

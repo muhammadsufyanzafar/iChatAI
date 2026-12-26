@@ -1,5 +1,18 @@
 package com.zafar.ichatai.ui.screens
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.zafar.ichatai.ui.components.GroupDivider
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.SettingsGroup
+import com.zafar.ichatai.ui.components.SettingsRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +31,9 @@ import dev.jeziellago.compose.markdowntext.MarkdownText
 
 @Composable
 fun TermsOfServiceScreen(
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    /** Text set by the owner on the server; blank = the text below. */
+    serverText: String = ""
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
@@ -35,10 +50,11 @@ fun TermsOfServiceScreen(
         iChatAI is a "Client-Side First" application. 
         - **Local Storage:** Your chat history and data are stored locally on your device in a Room database.
         - **Backups:** Optional cloud synchronization is user-initiated via your personal Google Drive.
+        - **Our Server:** Your messages and attachments pass through our server to reach the AI model. It does not store them. It keeps your credit balance, message counts, and any reply or feedback you choose to send us.
         - **No Data Harvesting:** We do not store your chats on our servers. Your data is never used by us to train AI models.
         
         ## 3. Credit System & Free Tier
-        - **Credits:** Access to AI models is powered by OpenRouter. Each chat interaction consumes 1 credit.
+        - **Credits:** Access to AI models is powered by OpenRouter. Some models use credits for each reply; the price is shown when you choose a model.
         - **Earning Credits:** You can earn credits through rewarded ads or daily check-ins.
         - **No Cash Value:** Credits are non-refundable and have no monetary value.
         - **Paid Subscriptions:** Pro features and subscriptions are coming soon.
@@ -74,6 +90,8 @@ fun TermsOfServiceScreen(
         If you have any questions, contact us via the app's Support section.
     """.trimIndent()
 
+    val context = LocalContext.current
+
     AppScaffold(title = stringResource(R.string.terms_privacy_title), onBack = onBackClick) { padding ->
         LazyColumn(
             contentPadding = screenContentPadding(padding),
@@ -86,7 +104,7 @@ fun TermsOfServiceScreen(
                     modifier = Modifier.readableWidth().animateEnter()
                 ) {
                     MarkdownText(
-                        markdown = termsContent,
+                        markdown = serverText.ifBlank { termsContent },
                         style = MaterialTheme.typography.bodyMedium.copy(color = colorScheme.onSurface),
                         linkColor = colorScheme.primary,
                         isTextSelectable = true,
@@ -94,6 +112,34 @@ fun TermsOfServiceScreen(
                     )
                 }
             }
+            item {
+                Column(Modifier.readableWidth().padding(top = Spacing.md).animateEnter(1)) {
+                    SectionHeader(stringResource(R.string.terms_full_versions))
+                    SettingsGroup {
+                        SettingsRow(
+                            stringResource(R.string.terms_of_service),
+                            icon = Icons.Outlined.Description,
+                            onClick = { openTermsUrl(context, "https://ichatai-website.is-cool.dev/terms") },
+                            trailing = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+                        )
+                        GroupDivider()
+                        SettingsRow(
+                            stringResource(R.string.privacy_policy),
+                            icon = Icons.Outlined.Policy,
+                            onClick = { openTermsUrl(context, "https://ichatai-website.is-cool.dev/privacy") },
+                            trailing = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+private fun openTermsUrl(context: android.content.Context, url: String) {
+    com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
+        context = context,
+        url = url,
+        fallbackErrorMessage = context.getString(R.string.unable_open_link)
+    )
 }

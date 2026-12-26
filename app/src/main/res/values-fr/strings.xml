@@ -83,7 +83,6 @@
     <string name="locked">Verrouillé</string>
     <string name="credits_reward">+%1$d Crédits</string>
     <string name="watch_short_ad">Regarder une courte vidéo</string>
-    <string name="watch_ad_reward">+20 Crédits</string>
     <string name="check_in_daily_reward">+10-100 Crédits</string>
     <string name="daily_checkin_day">Enregistrement quotidien (Jour %1$d)</string>
     <string name="ad_watched">Publicité vue</string>

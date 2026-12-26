@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
 import com.zafar.ichatai.data.local.entity.ChatSessionWithCount
+import com.zafar.ichatai.network.ServerConfig
 import com.zafar.ichatai.ui.theme.Radius
 import com.zafar.ichatai.ui.theme.Spacing
 
@@ -74,6 +75,7 @@ fun NavDrawerContent(
     conversations: List<ChatSessionWithCount>,
     currentSessionId: Long?,
     searchQuery: String,
+    features: ServerConfig.Features,
     onSearchQueryChange: (String) -> Unit,
     onNewChat: () -> Unit,
     onChatClick: (Long) -> Unit,
@@ -188,11 +190,13 @@ fun NavDrawerContent(
                 DrawerLink(Icons.Outlined.History, stringResource(R.string.chat_history)) { onItemClick("history") }
                 DrawerLink(Icons.Outlined.StarOutline, stringResource(R.string.favorites_title)) { onItemClick("favorites") }
                 DrawerLink(Icons.Outlined.Archive, stringResource(R.string.archived_chats)) { onItemClick("archived") }
-                DrawerLink(Icons.Outlined.Bookmarks, stringResource(R.string.saved_prompts)) { onItemClick("prompts") }
-                DrawerLink(Icons.Outlined.Psychology, stringResource(R.string.memory_title)) { onItemClick("memory") }
-                DrawerLink(Icons.Outlined.BarChart, stringResource(R.string.usage_title)) { onItemClick("usage") }
+                if (features.savedPrompts) DrawerLink(Icons.Outlined.Bookmarks, stringResource(R.string.saved_prompts)) { onItemClick("prompts") }
+                if (features.memory) DrawerLink(Icons.Outlined.Psychology, stringResource(R.string.memory_title)) { onItemClick("memory") }
+                if (features.usage) DrawerLink(Icons.Outlined.BarChart, stringResource(R.string.usage_title)) { onItemClick("usage") }
                 DrawerLink(Icons.Outlined.AutoAwesome, stringResource(R.string.ai_credits)) { onItemClick("credits") }
-                DrawerLink(Icons.Outlined.WorkspacePremium, stringResource(R.string.subscription)) { onItemClick("subscription") }
+                if (features.subscription) {
+                    DrawerLink(Icons.Outlined.WorkspacePremium, stringResource(R.string.subscription)) { onItemClick("subscription") }
+                }
                 DrawerLink(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.help_faq)) { onItemClick("help") }
             }
 

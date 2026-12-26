@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +53,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
+import com.zafar.ichatai.ai.AttachmentKind
 import com.zafar.ichatai.ai.TokenEstimator
+import com.zafar.ichatai.ai.attachmentKind
 import com.zafar.ichatai.ui.theme.Radius
 import com.zafar.ichatai.ui.theme.Spacing
 
@@ -66,11 +72,13 @@ fun Composer(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    onAddAttachment: () -> Unit,
+    /** Null hides the button. */
+    onAddAttachment: (() -> Unit)?,
     onRemoveAttachment: (Uri) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isAttaching: Boolean = false
 ) {
-    val canSend = enabled && !isGenerating && (text.isNotBlank() || attachments.isNotEmpty())
+    val canSend = enabled && !isGenerating && !isAttaching && (text.isNotBlank() || attachments.isNotEmpty())
     val estimatedTokens = remember(text.length / 200) { if (text.length > 1_500) TokenEstimator.estimate(text) else 0 }
 
     Surface(
@@ -80,19 +88,30 @@ fun Composer(
         tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
-            AnimatedVisibility(visible = attachments.isNotEmpty()) {
+            AnimatedVisibility(visible = attachments.isNotEmpty() || isAttaching) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     modifier = Modifier.padding(start = Spacing.xs, top = Spacing.sm, bottom = Spacing.xs)
                 ) {
                     items(attachments, key = { it.toString() }) { uri ->
+                        val isImage = uri.attachmentKind == AttachmentKind.IMAGE
                         Box(
                             Modifier
-                                .size(64.dp)
+                                .height(64.dp)
+                                .width(if (isImage) 64.dp else 200.dp)
                                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(Radius.sm))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
-                            AsyncImage(model = uri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (isImage) {
+                                AsyncImage(
+                                    model = uri,
+                                    contentDescription = stringResource(R.string.attached_photo),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                FileChip(uri, Modifier.align(Alignment.CenterStart).padding(end = Spacing.xl))
+                            }
                             IconButton(
                                 onClick = { onRemoveAttachment(uri) },
                                 modifier = Modifier
@@ -105,12 +124,21 @@ fun Composer(
                             }
                         }
                     }
+                    if (isAttaching) item(key = "attaching") {
+                        Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        }
+                    }
                 }
             }
 
             Row(verticalAlignment = Alignment.Bottom) {
-                IconButton(onClick = onAddAttachment, enabled = enabled && !isGenerating) {
-                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.attachments))
+                if (onAddAttachment != null) {
+                    IconButton(onClick = onAddAttachment, enabled = enabled && !isGenerating && !isAttaching) {
+                        Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.attachments))
+                    }
+                } else {
+                    Spacer(Modifier.width(Spacing.md))
                 }
 
                 Box(

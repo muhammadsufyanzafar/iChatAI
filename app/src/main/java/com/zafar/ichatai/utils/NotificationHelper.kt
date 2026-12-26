@@ -78,7 +78,7 @@ object NotificationHelper {
 
         val builder = NotificationCompat.Builder(context, CHANNEL_SYNC)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Cloud Sync Failed")
+            .setContentTitle(context.getString(R.string.notification_sync_failed_title))
             .setContentText(error)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingIntent)

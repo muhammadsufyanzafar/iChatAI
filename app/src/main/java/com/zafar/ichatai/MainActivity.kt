@@ -1,16 +1,9 @@
 package com.zafar.ichatai
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -22,8 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
@@ -46,6 +39,8 @@ import com.zafar.ichatai.ui.screens.QuietHoursScreen
 import com.zafar.ichatai.ui.screens.SavedPromptsScreen
 import com.zafar.ichatai.ui.screens.SettingsScreen
 import com.zafar.ichatai.ui.screens.AboutScreen
+import com.zafar.ichatai.ui.screens.UpdateDialog
+import com.zafar.ichatai.ui.screens.OnboardingScreen
 import com.zafar.ichatai.ui.screens.SplashScreen
 import com.zafar.ichatai.ui.screens.StorageManagementScreen
 import com.zafar.ichatai.ui.screens.SubscriptionScreen
@@ -63,11 +58,20 @@ import com.zafar.ichatai.viewmodel.ConversationListViewModel
 import com.zafar.ichatai.viewmodel.CloudSyncViewModel
 import com.zafar.ichatai.viewmodel.UserViewModel
 import com.zafar.ichatai.viewmodel.AppearanceViewModel
+import com.zafar.ichatai.viewmodel.ServerConfigViewModel
+import com.zafar.ichatai.viewmodel.newerThan
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+    private val serverConfigViewModel: ServerConfigViewModel by viewModels()
+
+    /** Picks up changes the owner made while the app was in the background. */
+    override fun onStart() {
+        super.onStart()
+        serverConfigViewModel.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -85,43 +89,23 @@ class MainActivity : AppCompatActivity() {
                 themeMode = themeMode,
                 accentColor = accentColor
             ) {
-                AppNavigation(appearanceViewModel)
+                AppNavigation(appearanceViewModel, serverConfigViewModel)
             }
         }
     }
 }
 
 @Composable
-fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
+fun AppNavigation(appearanceViewModel: AppearanceViewModel, serverConfigViewModel: ServerConfigViewModel) {
     val navController = rememberNavController()
+    val serverConfig by serverConfigViewModel.config.collectAsState()
     // Create ViewModels at this level so they're shared between screens
     val chatViewModel: ChatViewModel = hiltViewModel()
     val userViewModel: UserViewModel = hiltViewModel()
     val cloudSyncViewModel: CloudSyncViewModel = hiltViewModel()
-    val context = LocalContext.current
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { isGranted ->
-            // Handle result if needed
-        }
-    )
-
-    LaunchedEffect(Unit) {
-        if (userViewModel.isFirstRun()) {
-            delay(1000)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            userViewModel.setFirstRunComplete()
-        }
-    }
+    // Decided once per launch: new installs see the intro (which also asks for notifications on 13+).
+    val showOnboarding = remember { userViewModel.shouldShowOnboarding() }
     
     LaunchedEffect(navController) {
         navController.currentBackStackEntryFlow.collect { backStackEntry ->
@@ -154,8 +138,16 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
     ) {
         composable("splash") {
             SplashScreen(onNavigateToMain = {
-                navController.navigate("main") {
+                navController.navigate(if (showOnboarding) "onboarding" else "main") {
                     popUpTo("splash") { inclusive = true }
+                }
+            })
+        }
+        composable("onboarding") {
+            OnboardingScreen(onFinish = {
+                userViewModel.completeOnboarding()
+                navController.navigate("main") {
+                    popUpTo("onboarding") { inclusive = true }
                 }
             })
         }
@@ -163,6 +155,7 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
             MainScreen(
                 viewModel = chatViewModel,
                 userViewModel = userViewModel,
+                serverConfigViewModel = serverConfigViewModel,
                 onNavigateToHistory = {
                     navController.navigate("history")
                 },
@@ -249,7 +242,8 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
         }
         composable("subscription") {
             SubscriptionScreen(
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                plans = serverConfig.pricing.plans
             )
         }
         composable("credits") {
@@ -284,7 +278,8 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 onNavigateToFeedback = { navController.navigate("send_feedback") },
                 onNavigateToMemory = { navController.navigate("memory") },
                 onNavigateToUsage = { navController.navigate("usage") },
-                onNavigateToArchived = { navController.navigate("archived") }
+                onNavigateToArchived = { navController.navigate("archived") },
+                features = serverConfig.features
             )
         }
         composable("contact_us") {
@@ -295,7 +290,8 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 },
                 onNavigateToFeedback = {
                     navController.navigate("send_feedback")
-                }
+                },
+                showFeedback = serverConfig.features.feedback
             )
         }
         composable("send_feedback") {
@@ -319,12 +315,14 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
         }
         composable("terms_privacy") {
             TermsOfServiceScreen(
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                serverText = serverConfig.terms
             )
         }
         composable("help_faq") {
             HelpAndFaqScreen(
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                onContactClick = { navController.navigate("contact_us") }
             )
         }
         composable("cloud_sync") {
@@ -367,7 +365,8 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
         }
         composable("help") {
             HelpAndFaqScreen(
-                onBackClick = { navController.popBackStack() }
+                onBackClick = { navController.popBackStack() },
+                onContactClick = { navController.navigate("contact_us") }
             )
         }
         composable("account") {
@@ -381,5 +380,9 @@ fun AppNavigation(appearanceViewModel: AppearanceViewModel) {
                 }
             )
         }
+    }
+    // Versions the owner no longer supports can only update.
+    serverConfig.update.newerThan(BuildConfig.VERSION_CODE)?.takeIf { it.isForceUpdate }?.let {
+        UpdateDialog(updateInfo = it, onDismiss = {})
     }
 }

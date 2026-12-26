@@ -1,9 +1,8 @@
 package com.zafar.ichatai.di
 
-import com.zafar.ichatai.BuildConfig
 import com.zafar.ichatai.ai.AiSettings
 import com.zafar.ichatai.ai.ChatEngine
-import com.zafar.ichatai.ai.ImageEncoder
+import com.zafar.ichatai.ai.AttachmentReader
 import com.zafar.ichatai.ai.ModelCatalog
 import com.zafar.ichatai.ai.ModelProvider
 import com.zafar.ichatai.data.local.UserPreferences
@@ -11,7 +10,9 @@ import com.zafar.ichatai.data.repository.ChatRepository
 import com.zafar.ichatai.data.repository.MemoryRepository
 import com.zafar.ichatai.data.repository.UsageRepository
 import com.zafar.ichatai.network.OpenRouterClient
-import com.zafar.ichatai.utils.AndroidImageEncoder
+import com.zafar.ichatai.network.ServerApi
+import com.zafar.ichatai.network.ServerConfigStore
+import com.zafar.ichatai.data.repository.AttachmentStore
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -21,7 +22,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -42,23 +42,21 @@ object AiModule {
 
     @Provides
     @Singleton
-    fun provideOpenRouterClient(): OpenRouterClient {
-        val http = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
+    fun provideOpenRouterClient(serverClient: OkHttpClient): OpenRouterClient {
+        val http = serverClient.newBuilder()
             // Per-read timeout: free models can pause between streamed chunks.
             .readTimeout(90, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
-            .addInterceptor(
-                HttpLoggingInterceptor().apply {
-                    redactHeader("Authorization")
-                    // BASIC = request line + status only; bodies (user messages) are never logged.
-                    level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
-                }
-            )
             .build()
-        return OpenRouterClient(http)
+        return OpenRouterClient(http, baseUrl = if (ServerApi.BASE_URL.isEmpty()) "" else ServerApi.BASE_URL + "v1/")
     }
+
+    /** The user's settings, limited to what the owner has switched on. */
+    @Provides
+    @Singleton
+    fun provideAiSettings(preferences: UserPreferences, server: ServerConfigStore): AiSettings =
+        object : AiSettings by preferences {
+            override val memoryEnabled get() = preferences.memoryEnabled && server.config.value.features.memory
+        }
 
     @Provides
     @Singleton
@@ -69,9 +67,9 @@ object AiModule {
         client: OpenRouterClient,
         models: ModelProvider,
         settings: AiSettings,
-        images: ImageEncoder,
+        attachments: AttachmentReader,
         @ApplicationScope scope: CoroutineScope
-    ): ChatEngine = ChatEngine(chats, memories, usage, client, models, settings, images, scope)
+    ): ChatEngine = ChatEngine(chats, memories, usage, client, models, settings, attachments, scope)
 }
 
 @Module
@@ -81,8 +79,5 @@ abstract class AiBindings {
     abstract fun bindModelProvider(catalog: ModelCatalog): ModelProvider
 
     @Binds
-    abstract fun bindAiSettings(preferences: UserPreferences): AiSettings
-
-    @Binds
-    abstract fun bindImageEncoder(encoder: AndroidImageEncoder): ImageEncoder
+    abstract fun bindAttachmentReader(store: AttachmentStore): AttachmentReader
 }

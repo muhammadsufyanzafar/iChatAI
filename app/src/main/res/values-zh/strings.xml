@@ -65,7 +65,6 @@
     <string name="locked">未解锁</string>
     <string name="credits_reward">+%1$d 积分</string>
     <string name="watch_short_ad">观看短视频广告</string>
-    <string name="watch_ad_reward">+20 积分</string>
     <string name="check_in_daily_reward">+10-100 积分</string>
     <string name="daily_checkin_day">每日签到（第 %1$d 天）</string>
     <string name="ad_watched">广告已观看</string>

@@ -17,8 +17,6 @@ import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
 import com.google.api.services.drive.DriveScopes
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.GoogleAuthProvider
 import com.zafar.ichatai.R
 import com.zafar.ichatai.data.backup.RestoreStats
 import com.zafar.ichatai.data.local.UserPreferences
@@ -27,10 +25,13 @@ import com.zafar.ichatai.data.repository.BackupMode
 import com.zafar.ichatai.data.repository.CloudBackupInfo
 import com.zafar.ichatai.data.repository.CloudStage
 import com.zafar.ichatai.data.repository.CloudSyncRepository
+import com.zafar.ichatai.data.repository.CreditRepository
+import com.zafar.ichatai.network.FirebaseIdentity
 import com.zafar.ichatai.service.SyncWorker
 import com.zafar.ichatai.utils.NotificationHelper
 import com.zafar.ichatai.utils.VibrationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +96,8 @@ sealed interface CloudEvent {
 class CloudSyncViewModel @Inject constructor(
     application: Application,
     private val repository: CloudSyncRepository,
+    private val identity: FirebaseIdentity,
+    private val credits: CreditRepository,
     private val userPreferences: UserPreferences,
     private val vibrationHelper: VibrationHelper
 ) : AndroidViewModel(application) {
@@ -119,7 +122,6 @@ class CloudSyncViewModel @Inject constructor(
 
     private val googleSignInClient = GoogleSignIn.getClient(application, googleSignInOptions)
     private val workManager = WorkManager.getInstance(application)
-    private val firebaseAuth = FirebaseAuth.getInstance()
 
     init {
         loadPreferences()
@@ -144,10 +146,16 @@ class CloudSyncViewModel @Inject constructor(
             return
         }
         signedIn.idToken?.let { token ->
-            firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                .addOnCompleteListener { task ->
-                    if (!task.isSuccessful) recordError("Firebase Auth failed: ${task.exception?.message}")
+            viewModelScope.launch {
+                try {
+                    val previous = identity.useGoogleAccount(token)
+                    if (previous != null) credits.mergeFrom(previous) else credits.refresh()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    recordError("Firebase Auth failed: ${e.message}")
                 }
+            }
         }
         setAccount(signedIn)
         vibrationHelper.vibrateSuccess()
@@ -171,8 +179,8 @@ class CloudSyncViewModel @Inject constructor(
 
     fun signOut() {
         operationJob?.cancel()
+        // Only Drive is disconnected: the credits stay with the Google account that is using this app.
         googleSignInClient.signOut()
-        firebaseAuth.signOut()
         workManager.cancelUniqueWork(WORK_NAME)
         setAccount(null)
         _uiState.update { it.copy(backupInfo = null, infoUnavailable = false, operation = null, stage = null) }

@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.zafar.ichatai.data.repository.CloudSyncRepository
+import com.zafar.ichatai.network.ServerConfigStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
@@ -17,11 +18,13 @@ import com.zafar.ichatai.data.repository.BackupMode
 class SyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
-    private val repository: CloudSyncRepository
+    private val repository: CloudSyncRepository,
+    private val server: ServerConfigStore
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         if (runAttemptCount > MAX_ATTEMPTS) return Result.failure()
+        if (!server.config.value.features.cloudBackup) return Result.success()
 
         val account = GoogleSignIn.getLastSignedInAccount(applicationContext) ?: return Result.failure()
 

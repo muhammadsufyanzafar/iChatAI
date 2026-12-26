@@ -219,6 +219,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages ORDER BY sessionId ASC, timestamp ASC, id ASC")
     suspend fun getAllMessagesList(): List<ChatMessageEntity>
 
+    @Query("SELECT * FROM chat_messages WHERE imageUris != ''")
+    suspend fun getMessagesWithAttachments(): List<ChatMessageEntity>
+
     /** Messages left STREAMING by a process death: keep partial text as STOPPED, otherwise mark ERROR. */
     @Query("UPDATE chat_messages SET status = 'STOPPED' WHERE status = 'STREAMING' AND content != ''")
     suspend fun recoverInterruptedWithContent(): Int

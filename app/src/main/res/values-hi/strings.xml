@@ -65,7 +65,6 @@
     <string name="locked">लॉक किया गया</string>
     <string name="credits_reward">+%1$d क्रेडिट</string>
     <string name="watch_short_ad">छोटा विज्ञापन देखें</string>
-    <string name="watch_ad_reward">+20 क्रेडिट</string>
     <string name="check_in_daily_reward">+10-100 क्रेडिट</string>
     <string name="daily_checkin_day">दैनिक चेक-इन (दिन %1$d)</string>
     <string name="ad_watched">विज्ञापन देखा गया</string>

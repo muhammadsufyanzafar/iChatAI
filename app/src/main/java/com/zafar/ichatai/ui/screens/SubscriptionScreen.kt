@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Schedule
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zafar.ichatai.R
+import com.zafar.ichatai.network.ServerConfig
 import com.zafar.ichatai.ui.components.AppScaffold
 import com.zafar.ichatai.ui.components.IconContainer
 import com.zafar.ichatai.ui.components.SectionHeader
@@ -45,7 +47,8 @@ import com.zafar.ichatai.ui.theme.Spacing
  */
 @Composable
 fun SubscriptionScreen(
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    plans: List<ServerConfig.Plan> = ServerConfig().pricing.plans
 ) {
     AppScaffold(title = stringResource(R.string.subscription), onBack = onBackClick) { padding ->
         LazyColumn(
@@ -54,40 +57,40 @@ fun SubscriptionScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "current") { CurrentPlanCard(Modifier.readableWidth().animateEnter(0)) }
-            item(key = "header") {
-                SectionHeader(stringResource(R.string.available_plans), Modifier.readableWidth())
+            if (plans.isNotEmpty()) {
+                item(key = "header") {
+                    SectionHeader(stringResource(R.string.available_plans), Modifier.readableWidth())
+                }
             }
-            item(key = "annual") {
+            itemsIndexed(plans) { index, plan ->
+                val yearly = plan.period == "year"
                 PlanCard(
-                    title = stringResource(R.string.pro_annual),
-                    price = "$159.99",
-                    duration = stringResource(R.string.year),
-                    features = listOf(
-                        stringResource(R.string.all_pro_monthly_benefits),
-                        stringResource(R.string.access_beta_features),
-                        stringResource(R.string.early_access_new_models)
-                    ),
-                    isPopular = true,
-                    savingsText = stringResource(R.string.save_percent, 20),
-                    modifier = Modifier.readableWidth().animateEnter(1)
-                )
-            }
-            item(key = "monthly") {
-                PlanCard(
-                    title = stringResource(R.string.pro_monthly),
-                    price = "$19.99",
-                    duration = stringResource(R.string.month),
-                    features = listOf(
-                        stringResource(R.string.unlimited_messages),
-                        stringResource(R.string.faster_ai_responses),
-                        stringResource(R.string.priority_support)
-                    ),
-                    modifier = Modifier.readableWidth().animateEnter(2)
+                    title = plan.title.ifBlank { stringResource(if (yearly) R.string.pro_annual else R.string.pro_monthly) },
+                    price = plan.price,
+                    duration = stringResource(if (yearly) R.string.year else R.string.month),
+                    features = plan.features.ifEmpty { if (yearly) yearlyBenefits() else monthlyBenefits() },
+                    isPopular = plan.popular,
+                    savingsText = if (plan.savePercent > 0) stringResource(R.string.save_percent, plan.savePercent) else null,
+                    modifier = Modifier.readableWidth().animateEnter(1 + index)
                 )
             }
         }
     }
 }
+
+@Composable
+private fun yearlyBenefits() = listOf(
+    stringResource(R.string.all_pro_monthly_benefits),
+    stringResource(R.string.access_beta_features),
+    stringResource(R.string.early_access_new_models)
+)
+
+@Composable
+private fun monthlyBenefits() = listOf(
+    stringResource(R.string.unlimited_messages),
+    stringResource(R.string.faster_ai_responses),
+    stringResource(R.string.priority_support)
+)
 
 @Composable
 fun CurrentPlanCard(modifier: Modifier = Modifier) {

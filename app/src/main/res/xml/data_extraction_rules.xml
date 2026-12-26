@@ -2,12 +2,16 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="user_prefs.xml" />
+        <exclude domain="sharedpref" path="server_account.xml" />
+        <exclude domain="file" path="attachments" />
         <exclude domain="database" path="ichat_database" />
         <exclude domain="database" path="ichat_database-shm" />
         <exclude domain="database" path="ichat_database-wal" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="user_prefs.xml" />
+        <exclude domain="sharedpref" path="server_account.xml" />
+        <exclude domain="file" path="attachments" />
         <exclude domain="database" path="ichat_database" />
         <exclude domain="database" path="ichat_database-shm" />
         <exclude domain="database" path="ichat_database-wal" />

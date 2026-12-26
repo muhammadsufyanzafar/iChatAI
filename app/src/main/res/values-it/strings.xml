@@ -65,7 +65,6 @@
     <string name="locked">Bloccato</string>
     <string name="credits_reward">+%1$d Crediti</string>
     <string name="watch_short_ad">Guarda un breve annuncio</string>
-    <string name="watch_ad_reward">+20 Crediti</string>
     <string name="check_in_daily_reward">+10-100 Crediti</string>
     <string name="daily_checkin_day">Check-in giornaliero (Giorno %1$d)</string>
     <string name="ad_watched">Annuncio visualizzato</string>

@@ -132,4 +132,25 @@ class ContextBuilderTest {
         assertTrue(built.messages[1].textContent.contains("2 images attached earlier"))
         assertEquals(0, built.messages[1].imageCount)
     }
+
+    @Test
+    fun aLongTextFileIsCutAndTheModelIsTold() {
+        val file = Attachment.Text("log.txt", "START " + "line of a very long log. ".repeat(20_000))
+        val built = ContextBuilder.build(input(emptyList(), current = "What failed?").copy(currentAttachments = listOf(file)))
+        val text = built.messages.last().textContent
+        assertTrue(text.startsWith("<file name=\"log.txt\">\nSTART"))
+        assertTrue(text.contains("the rest was not sent"))
+        assertTrue(text.endsWith("What failed?"))
+        assertTrue(built.estimatedPromptTokens <= built.inputBudget)
+    }
+
+    @Test
+    fun aTurnTooBigWithItsAttachmentsKeepsItsWords() {
+        val history = listOf(
+            HistoryMessage(1, ApiRole.USER, "Read this.", fileNames = listOf("book.pdf"), attachments = listOf(Attachment.Pdf("book.pdf", "data:", pages = 500))),
+            HistoryMessage(2, ApiRole.ASSISTANT, "Done.")
+        )
+        val message = ContextBuilder.build(input(history)).messages[1]
+        assertEquals("[attached earlier: book.pdf]\nRead this.", message.content)
+    }
 }

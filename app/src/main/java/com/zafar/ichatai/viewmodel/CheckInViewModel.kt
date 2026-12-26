@@ -2,76 +2,77 @@ package com.zafar.ichatai.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.zafar.ichatai.data.local.dao.CheckInDao
-import com.zafar.ichatai.data.local.entity.CheckInStateEntity
+import com.zafar.ichatai.R
 import com.zafar.ichatai.data.repository.CreditRepository
 import com.zafar.ichatai.data.repository.NotificationRepository
+import com.zafar.ichatai.network.ServerAccount
+import com.zafar.ichatai.network.ServerConfig
+import com.zafar.ichatai.network.ServerConfigStore
+import com.zafar.ichatai.network.serverReason
 import com.zafar.ichatai.utils.VibrationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.util.*
+import java.util.TimeZone
 import javax.inject.Inject
 
 @HiltViewModel
 class CheckInViewModel @Inject constructor(
-    private val checkInDao: CheckInDao,
     private val creditRepository: CreditRepository,
     private val notificationRepository: NotificationRepository,
-    private val vibrationHelper: VibrationHelper
+    private val vibrationHelper: VibrationHelper,
+    server: ServerConfigStore
 ) : ViewModel() {
 
-    val checkInState: StateFlow<CheckInStateEntity> = checkInDao.getCheckInState()
-        .map { it ?: CheckInStateEntity() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CheckInStateEntity())
+    val account: StateFlow<ServerAccount> = creditRepository.account
+    val config: StateFlow<ServerConfig> = server.config
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _messages = Channel<Int>(Channel.BUFFERED)
+    /** String resources to show briefly. */
+    val messages: Flow<Int> = _messages.receiveAsFlow()
+
+    init {
+        viewModelScope.launch { creditRepository.refresh() }
+    }
 
     fun performCheckIn() {
+        if (!_isBusy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
-            val currentState = checkInState.value
-            val now = System.currentTimeMillis()
-            
-            if (canCheckIn(currentState.lastCheckInMillis, now)) {
-                val isConsecutive = isYesterday(currentState.lastCheckInMillis, now)
-                val newStreak = if (isConsecutive) {
-                    if (currentState.currentStreak >= 7) 1 else currentState.currentStreak + 1
-                } else {
-                    1
-                }
-
-                val rewardAmount = if (newStreak == 7) 100 else 10
-                
-                creditRepository.addCredits("Daily Check In (Day $newStreak)", rewardAmount)
+            try {
+                creditRepository.checkIn()
                 vibrationHelper.vibrateSuccess()
                 notificationRepository.scheduleStreakReminder()
-
-                checkInDao.updateCheckInState(
-                    CheckInStateEntity(
-                        lastCheckInMillis = now,
-                        currentStreak = newStreak
-                    )
-                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val alreadyDone = e.serverReason() == "already_checked_in"
+                _messages.trySend(if (alreadyDone) R.string.already_checked_in else R.string.server_unreachable)
+                if (alreadyDone) creditRepository.refresh()
+            } finally {
+                _isBusy.value = false
             }
         }
     }
+}
 
-    private fun canCheckIn(lastMillis: Long, currentMillis: Long): Boolean {
-        if (lastMillis == 0L) return true
-        val lastCal = Calendar.getInstance().apply { timeInMillis = lastMillis }
-        val currentCal = Calendar.getInstance().apply { timeInMillis = currentMillis }
-        
-        return lastCal.get(Calendar.YEAR) != currentCal.get(Calendar.YEAR) ||
-               lastCal.get(Calendar.DAY_OF_YEAR) != currentCal.get(Calendar.DAY_OF_YEAR)
-    }
+/** [claimed] days of the current streak; a finished or missed streak starts again at 0. */
+data class Streak(val claimed: Int, val canCheckIn: Boolean)
 
-    private fun isYesterday(lastMillis: Long, currentMillis: Long): Boolean {
-        if (lastMillis == 0L) return false
-        val lastCal = Calendar.getInstance().apply { timeInMillis = lastMillis }
-        val yesterdayCal = Calendar.getInstance().apply {
-            timeInMillis = currentMillis
-            add(Calendar.DAY_OF_YEAR, -1)
-        }
-        
-        return lastCal.get(Calendar.YEAR) == yesterdayCal.get(Calendar.YEAR) &&
-               lastCal.get(Calendar.DAY_OF_YEAR) == yesterdayCal.get(Calendar.DAY_OF_YEAR)
+fun ServerAccount.streakAt(now: Long, days: Int, zone: TimeZone = TimeZone.getDefault()): Streak {
+    fun localDay(time: Long) = Math.floorDiv(time + zone.getOffset(time), 86_400_000L)
+    val daysSince = if (lastCheckInAt == 0L) Long.MAX_VALUE else localDay(now) - localDay(lastCheckInAt)
+    return when {
+        daysSince <= 0 -> Streak(streak, canCheckIn = false)
+        daysSince == 1L && streak < days -> Streak(streak, canCheckIn = true)
+        else -> Streak(0, canCheckIn = true)
     }
 }

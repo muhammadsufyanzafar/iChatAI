@@ -23,7 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
-import com.zafar.ichatai.data.AIModel
+import com.zafar.ichatai.ai.ModelConfig
+import com.zafar.ichatai.ui.chat.priceLabel
 import com.zafar.ichatai.ui.components.GlassCard
 import com.zafar.ichatai.viewmodel.AIModelPreferencesViewModel
 
@@ -229,7 +230,7 @@ fun AIModelPreferencesScreen(
 
 @Composable
 fun ModelOption(
-    model: AIModel,
+    model: ModelConfig,
     isSelected: Boolean,
     onSelect: () -> Unit
 ) {
@@ -243,7 +244,7 @@ fun ModelOption(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = model.name,
+                    text = model.displayName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -266,7 +267,7 @@ fun ModelOption(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = model.description,
+                text = listOf(model.description, priceLabel(model)).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 lineHeight = 16.sp

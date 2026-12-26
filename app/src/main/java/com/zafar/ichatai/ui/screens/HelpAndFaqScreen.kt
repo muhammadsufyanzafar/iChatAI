@@ -1,382 +1,296 @@
 package com.zafar.ichatai.ui.screens
 
-import com.zafar.ichatai.ui.components.AppScaffold
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.zafar.ichatai.R
+import com.zafar.ichatai.data.FaqData
 import com.zafar.ichatai.data.HelpCategory
-import com.zafar.ichatai.ui.components.GlassCard
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.EmptyState
+import com.zafar.ichatai.ui.components.GroupDivider
+import com.zafar.ichatai.ui.components.IconContainer
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.SettingsGroup
+import com.zafar.ichatai.ui.components.SettingsRow
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
+import com.zafar.ichatai.ui.theme.Motion
+import com.zafar.ichatai.ui.theme.Spacing
+import com.zafar.ichatai.utils.SafeIntentHelper
 import com.zafar.ichatai.viewmodel.HelpViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HelpAndFaqScreen(
     onBackClick: () -> Unit = {},
+    onContactClick: (() -> Unit)? = null,
     viewModel: HelpViewModel = hiltViewModel()
 ) {
-    val scrollState = rememberScrollState()
-    val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<HelpCategory?>(null) }
-
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf<HelpCategory?>(null) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     val faqs by viewModel.faqs.collectAsState()
 
-    val filteredFaqs = remember(searchQuery, selectedCategory, faqs) {
-        faqs.filter { faq ->
-            val matchesQuery = searchQuery.isEmpty() || 
-                faq.question.contains(searchQuery, ignoreCase = true) || 
-                faq.answer.contains(searchQuery, ignoreCase = true)
-            
-            val matchesCategory = selectedCategory == null || faq.category == selectedCategory
-            
-            matchesQuery && matchesCategory
+    val filtered = remember(searchQuery, selectedCategory, faqs) {
+        faqs.orEmpty().filter { faq ->
+            (searchQuery.isBlank() || faq.question.contains(searchQuery, true) || faq.answer.contains(searchQuery, true)) &&
+                (selectedCategory == null || faq.category == selectedCategory)
         }
     }
 
-    AppScaffold(
-        title = stringResource(R.string.help_faq),
-        onBack = onBackClick
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+    AppScaffold(title = stringResource(R.string.help_faq), onBack = onBackClick) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Search Bar
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                alpha = 0.1f
-            ) {
-                TextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.search_help),
-                            color = colorScheme.onSurface.copy(alpha = 0.5f)
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = colorScheme.onSurface.copy(alpha = 0.5f)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.clear), tint = colorScheme.onSurface.copy(alpha = 0.5f))
+            item(key = "search") {
+                Column(Modifier.readableWidth().animateEnter(0)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.search_help)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = {
+                            AnimatedVisibility(searchQuery.isNotEmpty(), enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear))
+                                }
                             }
+                        },
+                        shape = MaterialTheme.shapes.extraLarge,
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = Spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text(stringResource(R.string.show_all)) }
+                        )
+                        HelpCategory.entries.forEach { category ->
+                            val selected = selectedCategory == category
+                            FilterChip(
+                                selected = selected,
+                                onClick = { selectedCategory = if (selected) null else category },
+                                label = { Text(stringResource(category.titleRes)) },
+                                leadingIcon = { Icon(category.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                            )
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    singleLine = true
+                    }
+                }
+            }
+
+            item(key = "faqHeader") {
+                SectionHeader(
+                    if (selectedCategory != null) stringResource(R.string.category_faq_title, stringResource(selectedCategory!!.titleRes))
+                    else stringResource(R.string.faq_title),
+                    Modifier.readableWidth()
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            when {
+                faqs == null -> item(key = "loading") {
+                    Box(Modifier.readableWidth().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                filtered.isEmpty() -> item(key = "empty") {
+                    EmptyState(
+                        icon = Icons.Outlined.SearchOff,
+                        title = if (searchQuery.isBlank()) stringResource(R.string.help_no_faqs) else stringResource(R.string.no_results, searchQuery),
+                        modifier = Modifier.readableWidth()
+                    )
+                }
+                else -> itemsIndexed(filtered, key = { _, faq -> faq.question }) { index, faq ->
+                    FaqItem(
+                        faq = faq,
+                        expanded = expanded == faq.question,
+                        onToggle = { expanded = if (expanded == faq.question) null else faq.question },
+                        first = index == 0,
+                        last = index == filtered.lastIndex,
+                        modifier = Modifier.readableWidth().animateItemPlacement()
+                    )
+                }
+            }
 
-            // Categories Section
+            item(key = "contact") {
+                Column(Modifier.readableWidth().padding(top = Spacing.md)) {
+                    SectionHeader(stringResource(R.string.still_need_help))
+                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Column(Modifier.fillMaxWidth().padding(Spacing.xl)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconContainer(
+                                    Icons.AutoMirrored.Outlined.Chat,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Spacer(Modifier.width(Spacing.md))
+                                Text(
+                                    stringResource(R.string.whatsapp_assist),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(Modifier.height(Spacing.lg))
+                            Button(
+                                onClick = {
+                                    SafeIntentHelper.openSecureUrl(
+                                        context = context,
+                                        url = "https://wa.me/+923445054799?text=${Uri.encode("Hello, I need assistance with iChatAI.")}",
+                                        fallbackErrorMessage = context.getString(R.string.whatsapp_not_installed)
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) { Text(stringResource(R.string.chat_whatsapp)) }
+                        }
+                    }
+                    Spacer(Modifier.height(Spacing.md))
+                    SettingsGroup {
+                        if (onContactClick != null) {
+                            SettingsRow(stringResource(R.string.contact_us), icon = Icons.Outlined.Email, onClick = onContactClick)
+                            GroupDivider()
+                        }
+                        SettingsRow(
+                            stringResource(R.string.view_service_status),
+                            icon = Icons.Outlined.MonitorHeart,
+                            onClick = {
+                                SafeIntentHelper.openSecureUrl(
+                                    context = context,
+                                    url = "https://ichatai-website.is-cool.dev/service-status",
+                                    fallbackErrorMessage = context.getString(R.string.could_not_open_link)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One FAQ as part of a joined group: rounded only at the group's top and bottom edges. */
+@Composable
+private fun FaqItem(
+    faq: FaqData,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    first: Boolean,
+    last: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(Motion.MEDIUM), label = "chevron")
+    val zero = CornerSize(0.dp)
+    val base = MaterialTheme.shapes.large
+    val shape = when {
+        first && last -> base
+        first -> base.copy(bottomStart = zero, bottomEnd = zero)
+        last -> base.copy(topStart = zero, topEnd = zero)
+        else -> base.copy(all = zero)
+    }
+    val stateText = stringResource(if (expanded) R.string.help_expanded else R.string.help_collapsed)
+    Surface(shape = shape, color = colors.surfaceContainer, modifier = modifier) {
+        Column {
+            if (!first) HorizontalDivider(Modifier.padding(horizontal = Spacing.lg), color = colors.outlineVariant)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = stateText }
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.browse_categories),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-                
-                if (selectedCategory != null) {
-                    TextButton(onClick = { selectedCategory = null }) {
-                        Text(stringResource(R.string.show_all), color = colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+                Text(faq.question, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(Spacing.sm))
+                Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.rotate(rotation))
             }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(modifier = Modifier.fillMaxWidth()) {
-                CategoryItem(
-                    modifier = Modifier.weight(1f),
-                    category = HelpCategory.GETTING_STARTED,
-                    isSelected = selectedCategory == HelpCategory.GETTING_STARTED,
-                    onClick = {
-                        selectedCategory = if (selectedCategory == HelpCategory.GETTING_STARTED) null else HelpCategory.GETTING_STARTED
-                    }
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                CategoryItem(
-                    modifier = Modifier.weight(1f),
-                    category = HelpCategory.ACCOUNT_BILLING,
-                    isSelected = selectedCategory == HelpCategory.ACCOUNT_BILLING,
-                    onClick = {
-                        selectedCategory = if (selectedCategory == HelpCategory.ACCOUNT_BILLING) null else HelpCategory.ACCOUNT_BILLING
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                CategoryItem(
-                    modifier = Modifier.weight(1f),
-                    category = HelpCategory.USING_AI,
-                    isSelected = selectedCategory == HelpCategory.USING_AI,
-                    onClick = {
-                        selectedCategory = if (selectedCategory == HelpCategory.USING_AI) null else HelpCategory.USING_AI
-                    }
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                CategoryItem(
-                    modifier = Modifier.weight(1f),
-                    category = HelpCategory.TROUBLESHOOTING,
-                    isSelected = selectedCategory == HelpCategory.TROUBLESHOOTING,
-                    onClick = {
-                        selectedCategory = if (selectedCategory == HelpCategory.TROUBLESHOOTING) null else HelpCategory.TROUBLESHOOTING
-                    }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // FAQ Section
-            GlassCard(
-                modifier = Modifier.fillMaxWidth()
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(Motion.MEDIUM, easing = Motion.EmphasizedDecelerate)) + fadeIn(),
+                exit = shrinkVertically(tween(Motion.SHORT, easing = Motion.EmphasizedAccelerate)) + fadeOut()
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = if (selectedCategory != null) 
-                            stringResource(R.string.category_faq_title, stringResource(selectedCategory!!.titleRes)) 
-                            else stringResource(R.string.faq_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    if (filteredFaqs.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (faqs.isEmpty()) stringResource(R.string.loading) else stringResource(R.string.no_results, searchQuery),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colorScheme.onSurface.copy(alpha = 0.5f),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        filteredFaqs.forEach { faq ->
-                            FaqItem(
-                                question = faq.question,
-                                answer = faq.answer
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Still Need Help? Section
-            GlassCard(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.still_need_help),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(R.string.whatsapp_assist),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colorScheme.onSurface.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
-                    )
-
-                    Button(
-                        onClick = {
-                            com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
-                                context = context,
-                                url = "https://wa.me/+923445054799?text=${Uri.encode("Hello, I need assistance with iChatAI.")}",
-                                fallbackErrorMessage = context.getString(R.string.whatsapp_not_installed)
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorScheme.primary
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.chat_whatsapp))
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = stringResource(R.string.view_service_status),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.primary,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        com.zafar.ichatai.utils.SafeIntentHelper.openSecureUrl(
-                            context = context,
-                            url = "https://ichatai-website.is-cool.dev/service-status",
-                            fallbackErrorMessage = context.getString(R.string.could_not_open_link)
-                        )
-                    }
-                    .padding(bottom = 32.dp),
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-fun CategoryItem(
-    modifier: Modifier = Modifier,
-    category: HelpCategory,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.1f),
-        label = "borderColor"
-    )
-    
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) colorScheme.primary.copy(alpha = 0.1f) else colorScheme.surfaceVariant.copy(alpha = 0.15f),
-        label = "backgroundColor"
-    )
-
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = backgroundColor,
-        border = BorderStroke(1.dp, borderColor)
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = category.icon,
-                contentDescription = null,
-                tint = if (isSelected) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.8f),
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(category.titleRes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isSelected) colorScheme.primary else colorScheme.onSurface,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
-fun FaqItem(
-    question: String,
-    answer: String
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val colorScheme = MaterialTheme.colorScheme
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .animateContentSize()
-            .padding(vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = question,
-                style = MaterialTheme.typography.bodyLarge,
-                color = colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.Remove else Icons.Rounded.Add,
-                contentDescription = null,
-                tint = colorScheme.onSurface.copy(alpha = 0.6f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        
-        AnimatedVisibility(visible = expanded) {
-            Column {
-                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = answer,
+                    faq.answer,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurface.copy(alpha = 0.7f),
-                    lineHeight = 20.sp
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg)
                 )
             }
         }
-        
-        Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(thickness = 0.5.dp, color = colorScheme.onSurface.copy(alpha = 0.1f))
     }
 }

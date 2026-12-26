@@ -54,7 +54,7 @@ class OpenRouterClientTest {
             )
         )
         val parts = mutableListOf<String>()
-        val result = client.streamChat(request, "sk-test") { parts += it }
+        val result = client.streamChat(request) { parts += it }
 
         assertEquals(listOf("Hel", "lo"), parts)
         assertEquals("Hello", result.content)
@@ -64,7 +64,7 @@ class OpenRouterClientTest {
 
         val recorded = server.takeRequest()
         assertEquals("/api/v1/chat/completions", recorded.path)
-        assertEquals("Bearer sk-test", recorded.getHeader("Authorization"))
+        assertEquals("chat", recorded.getHeader("X-Request-Kind"))
         val body = JsonParser.parseString(recorded.body.readUtf8()).asJsonObject
         assertTrue(body["stream"].asBoolean)
         assertTrue(body["usage"].asJsonObject["include"].asBoolean)
@@ -74,7 +74,7 @@ class OpenRouterClientTest {
     fun rateLimitIsRetriedHonouringRetryAfterThenSucceeds() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "3").setBody("""{"error":{"code":429,"message":"slow down"}}"""))
         server.enqueue(sse(delta("ok")))
-        val result = client.streamChat(request, "sk-test") {}
+        val result = client.streamChat(request) {}
         assertEquals("ok", result.content)
         assertEquals(listOf(3_000L), waits)
         assertEquals(2, server.requestCount)
@@ -93,7 +93,7 @@ class OpenRouterClientTest {
             )
         }
         try {
-            client.streamChat(request, "sk-test") {}
+            client.streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.DailyLimitReached) {
             assertEquals(1_796_515_200_000L, e.resetAtMillis)
@@ -116,7 +116,7 @@ class OpenRouterClientTest {
     fun retriesAreLimited() = runBlocking {
         repeat(5) { server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"code":503,"message":"down"}}""")) }
         try {
-            client.streamChat(request, "sk-test") {}
+            client.streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.ProviderUnavailable) {
             assertEquals(503, e.httpCode)
@@ -135,10 +135,10 @@ class OpenRouterClientTest {
     fun nonRetryableErrorsAreMappedWithoutRetry() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"code":401,"message":"No auth credentials found"}}"""))
         try {
-            client.streamChat(request, "sk-bad") {}
+            client.streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.Unauthorized) {
-            assertFalse(e.message!!.contains("sk-bad"))
+            assertFalse(e.isRetryable)
         }
         assertEquals(1, server.requestCount)
     }
@@ -147,7 +147,7 @@ class OpenRouterClientTest {
     fun errorInsideStreamIsSurfaced() = runBlocking {
         server.enqueue(sse("""{"error":{"code":402,"message":"Insufficient credits"}}"""))
         try {
-            client.streamChat(request, "sk-test") {}
+            client.streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.InsufficientCredits) {
             // expected
@@ -165,7 +165,7 @@ class OpenRouterClientTest {
         server.enqueue(sse(delta("should not be used")))
         val parts = mutableListOf<String>()
         try {
-            val result = client.streamChat(request, "sk-test") { parts += it }
+            val result = client.streamChat(request) { parts += it }
             // The connection may close cleanly after the partial chunk: then the partial text is the result.
             assertEquals("partial", result.content)
         } catch (e: AiException) {
@@ -179,7 +179,7 @@ class OpenRouterClientTest {
     fun emptyStreamIsAnError() = runBlocking {
         repeat(3) { server.enqueue(sse("""{"choices":[{"delta":{},"finish_reason":"stop"}]}""")) }
         try {
-            client.streamChat(request, "sk-test") {}
+            client.streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.EmptyResponse) {
             // EmptyResponse is retryable; all attempts return the same empty stream.
@@ -195,9 +195,9 @@ class OpenRouterClientTest {
     }
 
     @Test
-    fun missingKeyFailsWithoutNetwork() = runBlocking {
+    fun missingServerAddressFailsWithoutNetwork() = runBlocking {
         try {
-            client.streamChat(request, "  ") {}
+            OpenRouterClient(OkHttpClient(), baseUrl = "").streamChat(request) {}
             fail("expected failure")
         } catch (e: AiException.MissingApiKey) {
             // expected
@@ -213,7 +213,7 @@ class OpenRouterClientTest {
                 .setBody("data: ${delta("a")}\n\n")
                 .setBodyDelay(30, TimeUnit.SECONDS)
         )
-        val job = async { client.streamChat(request, "sk-test") {} }
+        val job = async { client.streamChat(request) {} }
         Thread.sleep(300)
         job.cancel()
         withTimeout(3_000) { runCatching { job.await() } }
@@ -221,8 +221,78 @@ class OpenRouterClientTest {
     }
 
     @Test
-    fun modelCatalogFailureReturnsNull() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(500))
-        assertEquals(null, client.fetchModelCatalog())
+    fun summariesAreMarkedSoTheServerDoesNotChargeForThem() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"sum"}}]}"""))
+        assertEquals("sum", client.complete(request).content)
+        assertEquals("summary", server.takeRequest().getHeader("X-Request-Kind"))
+    }
+
+    /** The server's own refusals must not be confused with the AI provider's errors of the same status. */
+    @Test
+    fun serverReasonsDecideTheError() {
+        val expected = mapOf(
+            (402 to "out_of_credits") to AiException.InsufficientCredits::class,
+            (402 to "provider_credits") to AiException.ProviderUnavailable::class,
+            (429 to "daily_limit") to AiException.DailyLimitReached::class,
+            (429 to "shared_daily_limit") to AiException.DailyLimitReached::class,
+            (429 to "too_fast") to AiException.RateLimited::class,
+            (403 to "blocked") to AiException.NotAllowed::class,
+            (403 to "app_check") to AiException.NotAllowed::class,
+            (403 to "feature_off") to AiException.FeatureOff::class,
+            (403 to "provider_403") to AiException.ContentRejected::class,
+            (413 to "too_large") to AiException.AttachmentTooLarge::class,
+            (503 to "maintenance") to AiException.Maintenance::class,
+            (401 to "unauthorized") to AiException.Unauthorized::class
+        )
+        expected.forEach { (failure, type) ->
+            val (status, reason) = failure
+            val e = client.mapApiError(ApiError(status, "message", mapOf("reason" to reason)), status)
+            assertEquals(reason, type, e::class)
+        }
+    }
+
+    @Test
+    fun rejectedTokenIsRenewedOnce() = runBlocking {
+        val refreshes = CopyOnWriteArrayList<Boolean>()
+        val identity = object : Identity {
+            override suspend fun token(forceRefresh: Boolean): String { refreshes += forceRefresh; return "token-${refreshes.size}" }
+            override suspend fun appCheckToken(): String? = null
+        }
+        val signed = OpenRouterClient(
+            OkHttpClient.Builder().addInterceptor(ServerAuthInterceptor(identity)).build(),
+            baseUrl = server.url("/v1/").toString(), retryDelay = {}
+        )
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(sse(delta("ok")))
+        assertEquals("ok", signed.streamChat(request) {}.content)
+        assertEquals("Bearer token-1", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer token-2", server.takeRequest().getHeader("Authorization"))
+
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(401))
+        try {
+            signed.streamChat(request) {}
+            fail("expected failure")
+        } catch (e: AiException.Unauthorized) {
+            assertEquals(listOf(false, true, false, true), refreshes.toList())
+        }
+    }
+
+    @Test
+    fun failedSignInIsReportedAsSuch() = runBlocking {
+        val identity = object : Identity {
+            override suspend fun token(forceRefresh: Boolean): String = throw SignInFailedException(IllegalStateException())
+            override suspend fun appCheckToken(): String? = null
+        }
+        val signed = OpenRouterClient(
+            OkHttpClient.Builder().addInterceptor(ServerAuthInterceptor(identity)).build(),
+            baseUrl = server.url("/v1/").toString(), retryDelay = {}
+        )
+        try {
+            signed.streamChat(request) {}
+            fail("expected failure")
+        } catch (e: AiException.Unauthorized) {
+            assertEquals(0, server.requestCount)
+        }
     }
 }

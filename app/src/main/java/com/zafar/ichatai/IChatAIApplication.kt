@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.zafar.ichatai.data.local.UserPreferences
 import com.zafar.ichatai.utils.DeviceInfoCollector
@@ -25,6 +27,11 @@ class IChatAIApplication : Application(), Configuration.Provider {
         super.onCreate()
         // Initialize session timer
         val startTime = SessionManager.sessionStartTime
+
+        // Lets the server tell the genuine app from copies. Debug builds can't pass, so they don't try.
+        if (!BuildConfig.DEBUG) {
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        }
 
         // Setup Crashlytics with initial telemetry
         setupCrashlytics()

@@ -37,13 +37,7 @@ interface AiSettings {
 /** Model lookup used by the engine. Implemented by ModelCatalog; faked in tests. */
 interface ModelProvider {
     fun resolve(modelId: String?): ModelConfig
-    fun apiKeyFor(model: ModelConfig): String
     fun freeAlternatives(currentId: String): List<ModelConfig>
-}
-
-/** Converts an attachment to a `data:` URL the API accepts (null if unreadable). */
-fun interface ImageEncoder {
-    suspend fun encode(uri: Uri): String?
 }
 
 /** Stable, localizable error codes stored on failed assistant messages. */
@@ -62,6 +56,12 @@ enum class ChatErrorCode(val suggestsModelSwitch: Boolean = false, val canRetry:
     NETWORK,
     VISION_NOT_SUPPORTED(suggestsModelSwitch = true),
     INTERRUPTED,
+    NOT_ALLOWED(canRetry = false),
+    FEATURE_OFF(canRetry = false),
+    MAINTENANCE,
+    ATTACHMENT_TOO_LARGE(canRetry = false),
+    ATTACHMENT_UNREADABLE(canRetry = false),
+    ATTACHMENT_UNSUPPORTED(canRetry = false),
     UNKNOWN;
 
     companion object {
@@ -81,6 +81,12 @@ enum class ChatErrorCode(val suggestsModelSwitch: Boolean = false, val canRetry:
             is AiException.Timeout -> TIMEOUT
             is AiException.Network -> NETWORK
             is AiException.VisionNotSupported -> VISION_NOT_SUPPORTED
+            is AiException.NotAllowed -> NOT_ALLOWED
+            is AiException.FeatureOff -> FEATURE_OFF
+            is AiException.Maintenance -> MAINTENANCE
+            is AiException.AttachmentTooLarge -> ATTACHMENT_TOO_LARGE
+            is AiException.AttachmentUnreadable -> ATTACHMENT_UNREADABLE
+            is AiException.AttachmentUnsupported -> ATTACHMENT_UNSUPPORTED
             is AiException.BadRequest -> PROVIDER_UNAVAILABLE
             is AiException.BadResponse -> EMPTY_RESPONSE
             else -> UNKNOWN
@@ -122,7 +128,7 @@ class ChatEngine(
     private val client: OpenRouterClient,
     private val models: ModelProvider,
     private val settings: AiSettings,
-    private val images: ImageEncoder,
+    private val attachments: AttachmentReader,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
@@ -137,6 +143,7 @@ class ChatEngine(
     private val ready = scope.async {
         runCatching {
             chats.recoverInterrupted(ChatErrorCode.INTERRUPTED.name)
+            attachments.prune(chats.attachmentsInUse())
             memories.purgeExpired()
             usage.prune()
         }
@@ -154,14 +161,18 @@ class ChatEngine(
             if (isGenerating) return@withLock EngineResult.Busy
             val session = sessionId?.let { chats.getSessionById(it) }
             val model = models.resolve(session?.modelId ?: settings.activeModelId)
-            if (imageUris.isNotEmpty() && model.supportsVision == false) {
+            val hasImages = imageUris.any { it.attachmentKind == AttachmentKind.IMAGE }
+            if (hasImages && model.supportsVision == false) {
                 return@withLock EngineResult.Rejected(ChatErrorCode.VISION_NOT_SUPPORTED)
             }
             val ids = chats.appendUserTurn(
                 sessionId = session?.id,
                 text = trimmed,
                 imageUris = imageUris,
-                newSessionTitle = TitleGenerator.fromFirstMessage(trimmed, imageUris.isNotEmpty()),
+                newSessionTitle = TitleGenerator.fromFirstMessage(
+                    trimmed.ifEmpty { imageUris.firstOrNull { it.attachmentKind != AttachmentKind.IMAGE }?.attachmentName.orEmpty() },
+                    hasImages
+                ),
                 modelId = model.id
             )
             if (settings.memoryEnabled && (session?.memoryEnabled != false)) {
@@ -230,12 +241,15 @@ class ChatEngine(
                 val rows = chats.getContextMessages(sessionId, messageId, AiConfig.MAX_HISTORY_ROWS)
                 val current = rows.lastOrNull()?.takeIf { it.role == ApiRole.USER }
                     ?: throw AiException.BadRequest("no user message precedes the reply")
-                val history = rows.dropLast(1).map { it.toHistory() }
-
-                val imageUrls = current.imageUris.mapNotNull { images.encode(it) }
-                if (imageUrls.isNotEmpty() && model.supportsVision == false) {
+                if (current.imageUris.any { it.attachmentKind == AttachmentKind.IMAGE } && model.supportsVision == false) {
                     throw AiException.VisionNotSupported(model.displayName)
                 }
+                val attached = current.imageUris.map {
+                    attachments.read(it) ?: throw AiException.AttachmentUnreadable(it.attachmentName)
+                }
+                val room = attachments.limits.maxBytes - attached.sumOf { it.uploadBytes }
+                if (room < 0) throw AiException.AttachmentTooLarge("$room bytes left")
+                val history = historyWithAttachments(rows.dropLast(1), model, room)
 
                 val useMemory = settings.memoryEnabled && session.memoryEnabled
                 val memoryTexts = if (useMemory) {
@@ -258,8 +272,8 @@ class ChatEngine(
                         summary = session.summary,
                         memories = memoryTexts,
                         history = history,
-                        currentText = current.content.ifBlank { DESCRIBE_IMAGES },
-                        currentImageDataUrls = imageUrls,
+                        currentText = current.content.ifBlank { if (attached.all { it is Attachment.Image }) DESCRIBE_IMAGES else SUMMARIZE_FILES },
+                        currentAttachments = attached,
                         contextLength = model.effectiveContextLength,
                         maxOutputTokens = maxOutput
                     )
@@ -276,7 +290,7 @@ class ChatEngine(
 
                 var lastUiUpdate = 0L
                 var lastCheckpoint = clock()
-                val result = client.streamChat(request, models.apiKeyFor(model)) { delta ->
+                val result = client.streamChat(request) { delta ->
                     buffer.append(delta)
                     val now = clock()
                     if (now - lastUiUpdate >= UI_THROTTLE_MS) {
@@ -332,6 +346,27 @@ class ChatEngine(
         }
     }
 
+    /** Adds the newest earlier photos and files while there is room, so the user can keep asking about them. */
+    private suspend fun historyWithAttachments(rows: List<ChatMessageEntity>, model: ModelConfig, room: Long): List<HistoryMessage> {
+        val limits = attachments.limits
+        var bytesLeft = room
+        var imagesLeft = if (limits.images && model.supportsVision != false) AiConfig.MAX_HISTORY_IMAGES else 0
+        return rows.asReversed().map { row ->
+            val history = row.toHistory()
+            val images = row.imageUris.count { it.attachmentKind == AttachmentKind.IMAGE }
+            val wanted = row.imageUris.isNotEmpty() && images <= imagesLeft && (images == row.imageUris.size || limits.files)
+            val loaded = if (wanted) row.imageUris.mapNotNull { attachments.read(it) } else emptyList()
+            val size = loaded.sumOf { it.uploadBytes }
+            if (loaded.isEmpty() || loaded.size < row.imageUris.size || size > bytesLeft) {
+                history
+            } else {
+                bytesLeft -= size
+                imagesLeft -= images
+                history.copy(attachments = loaded)
+            }
+        }.asReversed()
+    }
+
     // ------------------------------------------------------------------ summarization
 
     private fun scheduleSummary(sessionId: Long, model: ModelConfig, context: BuiltContext) {
@@ -361,7 +396,7 @@ class ChatEngine(
             )
             val estimatedPrompt = request.messages.sumOf { TokenEstimator.estimateMessage(it.textContent) }
             val result = try {
-                client.complete(request, models.apiKeyFor(model))
+                client.complete(request)
             } catch (e: AiException) {
                 usage.record(sessionId, model.id, UsageRepository.KIND_SUMMARY, estimatedPrompt, 0, true, UsageRepository.STATUS_ERROR)
                 return@withLock false
@@ -385,11 +420,15 @@ class ChatEngine(
             true
         }
 
-    private fun ChatMessageEntity.toHistory() = HistoryMessage(id, role, content, imageUris.size)
+    private fun ChatMessageEntity.toHistory(): HistoryMessage {
+        val (images, files) = imageUris.partition { it.attachmentKind == AttachmentKind.IMAGE }
+        return HistoryMessage(id, role, content, images.size, files.map { it.attachmentName })
+    }
 
     private companion object {
         const val UI_THROTTLE_MS = 40L
         const val SUMMARY_SCAN_ROWS = 400
         const val DESCRIBE_IMAGES = "Describe these images."
+        const val SUMMARIZE_FILES = "Summarize the attached files."
     }
 }

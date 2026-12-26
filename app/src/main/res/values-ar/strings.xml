@@ -83,7 +83,6 @@
     <string name="locked">مقفل</string>
     <string name="credits_reward">+%1$d رصيد</string>
     <string name="watch_short_ad">شاهد إعلانًا قصيرًا</string>
-    <string name="watch_ad_reward">+20 رصيد</string>
     <string name="check_in_daily_reward">+10-100 رصيد</string>
     <string name="daily_checkin_day">تسجيل الوصول اليومي (اليوم %1$d)</string>
     <string name="ad_watched">تمت مشاهدة الإعلان</string>

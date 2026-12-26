@@ -83,7 +83,6 @@
     <string name="locked">Gesperrt</string>
     <string name="credits_reward">+%1$d Credits</string>
     <string name="watch_short_ad">Kurze Anzeige ansehen</string>
-    <string name="watch_ad_reward">+20 Credits</string>
     <string name="check_in_daily_reward">+10-100 Credits</string>
     <string name="daily_checkin_day">Täglicher Check-in (Tag %1$d)</string>
     <string name="ad_watched">Anzeige angesehen</string>

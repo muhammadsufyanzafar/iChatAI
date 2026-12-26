@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_page_of">Page %1$d of %2$d</string>
+
+    <string name="onboarding_welcome_title">Meet iChatAI</string>
+    <string name="onboarding_welcome_body">Ask questions, write, brainstorm and learn with an AI assistant that fits in your pocket.</string>
+
+    <string name="onboarding_models_title">Many models, your choice</string>
+    <string name="onboarding_models_body">Pick the AI model that suits each task. iChatAI starts on free models and tells you whenever a model changes.</string>
+
+    <string name="onboarding_private_title">Your chats stay yours</string>
+    <string name="onboarding_private_body">Conversations are saved on this device. You decide what the assistant remembers and can clear it at any time.</string>
+
+    <string name="onboarding_backup_title">Back up when you want</string>
+    <string name="onboarding_backup_body">Keep a copy of your chats in your own Google Drive and restore them on a new phone.</string>
+
+    <string name="onboarding_notify_title">Stay in the loop</string>
+    <string name="onboarding_notify_body">Get reminders for your daily check-in streak and an alert if a backup fails. You can change this any time in Settings.</string>
+    <string name="onboarding_notify_allow">Allow notifications</string>
+    <string name="onboarding_notify_on">Notifications are on</string>
+</resources>

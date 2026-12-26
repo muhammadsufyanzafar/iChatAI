@@ -1,210 +1,174 @@
 package com.zafar.ichatai.ui.screens
 
-import com.zafar.ichatai.ui.components.AppScaffold
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Message
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.zafar.ichatai.R
-import com.zafar.ichatai.ui.components.GlassCard
+import com.zafar.ichatai.ui.components.AppScaffold
+import com.zafar.ichatai.ui.components.IconContainer
+import com.zafar.ichatai.ui.components.SectionHeader
+import com.zafar.ichatai.ui.components.animateEnter
+import com.zafar.ichatai.ui.components.readableWidth
+import com.zafar.ichatai.ui.components.screenContentPadding
+import com.zafar.ichatai.ui.theme.Spacing
 import com.zafar.ichatai.viewmodel.FeedbackViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val MAX_SCREENSHOTS = 5
+
+/** Categories are stored in English (they go into the GitHub issue); only the label is translated. */
+private data class CategoryUi(val icon: ImageVector, val label: Int?)
+
+private fun categoryUi(category: String): CategoryUi = when (category) {
+    "General Feedback" -> CategoryUi(Icons.AutoMirrored.Outlined.Message, R.string.feedback_general)
+    "Bug / Crash Report" -> CategoryUi(Icons.Outlined.BugReport, R.string.feedback_bug)
+    "Feature Request" -> CategoryUi(Icons.Outlined.AutoAwesome, R.string.feedback_feature)
+    "AI Model Accuracy / Hallucination" -> CategoryUi(Icons.Outlined.Psychology, R.string.feedback_accuracy)
+    "UI / Design Suggestion" -> CategoryUi(Icons.Outlined.Palette, R.string.feedback_ui)
+    "Credit & Billing Inquiry" -> CategoryUi(Icons.Outlined.AccountBalanceWallet, R.string.feedback_billing)
+    else -> CategoryUi(Icons.Outlined.Info, null)
+}
+
 @Composable
 fun FeedbackScreen(
     onBackClick: () -> Unit = {},
     viewModel: FeedbackViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val failMessage = stringResource(R.string.feedback_fail)
 
     LaunchedEffect(uiState.submitSuccess) {
-        uiState.submitSuccess?.let { success ->
-            if (success) {
-                Toast.makeText(context, context.getString(R.string.feedback_success), Toast.LENGTH_LONG).show()
-                onBackClick()
-            } else {
-                Toast.makeText(context, context.getString(R.string.feedback_fail), Toast.LENGTH_LONG).show()
-            }
-            viewModel.resetSubmissionStatus()
+        val success = uiState.submitSuccess ?: return@LaunchedEffect
+        viewModel.resetSubmissionStatus()
+        if (success) {
+            // The screen closes on success, so a toast is the message that survives the pop.
+            Toast.makeText(context, context.getString(R.string.feedback_success), Toast.LENGTH_LONG).show()
+            onBackClick()
+        } else {
+            snackbarHostState.showSnackbar(failMessage)
         }
     }
 
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents(),
-        onResult = { uris: List<Uri> ->
-            uris.forEach { viewModel.attachScreenshot(it) }
-        }
-    )
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = { isGranted: Boolean ->
-            if (isGranted) {
-                launcher.launch("image/*")
-            } else {
-                Toast.makeText(context, context.getString(R.string.gallery_permission_denied), Toast.LENGTH_SHORT).show()
-            }
-        }
-    )
-
-    val checkAndLaunchGallery = {
-        // System document/photo picker does not require READ_MEDIA_IMAGES or READ_EXTERNAL_STORAGE
-        launcher.launch("image/*")
+    // The system picker needs no storage permission.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
+        uris.forEach { viewModel.attachScreenshot(it) }
     }
 
     AppScaffold(
         title = stringResource(R.string.send_feedback),
         onBack = onBackClick,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            FeedbackBottomBar(
+            SubmitBar(
                 isSubmitting = uiState.isSubmitting,
                 enabled = uiState.description.isNotBlank(),
-                onSubmit = { viewModel.submitFeedback() }
+                onSubmit = viewModel::submitFeedback
             )
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) { padding ->
+        LazyColumn(
+            contentPadding = screenContentPadding(padding),
+            verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+            modifier = Modifier.fillMaxSize()
         ) {
-            FeedbackHeader()
+            item(key = "intro") { IntroCard(Modifier.readableWidth().animateEnter(0)) }
 
-            CategorySection(
-                categories = viewModel.categories,
-                selectedCategory = uiState.selectedCategory,
-                onCategorySelected = { viewModel.onCategorySelected(it) }
-            )
+            item(key = "category") {
+                CategoryPicker(
+                    categories = viewModel.categories,
+                    selected = uiState.selectedCategory,
+                    onSelect = viewModel::onCategorySelected,
+                    modifier = Modifier.readableWidth().animateEnter(1)
+                )
+            }
 
-            DescriptionSection(
-                description = uiState.description,
-                onDescriptionChanged = { viewModel.onDescriptionChanged(it) }
-            )
-
-            ScreenshotSection(
-                screenshots = uiState.attachedScreenshots,
-                onRemoveScreenshot = { viewModel.removeScreenshot(it) },
-                onAddMoreClick = { checkAndLaunchGallery() }
-            )
-
-            Spacer(modifier = Modifier.height(80.dp))
-        }
-    }
-}
-
-@Composable
-fun FeedbackBottomBar(
-    isSubmitting: Boolean,
-    enabled: Boolean,
-    onSubmit: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp)
-    ) {
-        Button(
-            onClick = onSubmit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ),
-            shape = RoundedCornerShape(16.dp),
-            enabled = enabled && !isSubmitting
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+            item(key = "description") {
+                Column(Modifier.readableWidth().animateEnter(2)) {
+                    SectionHeader(stringResource(R.string.description_label))
+                    OutlinedTextField(
+                        value = uiState.description,
+                        onValueChange = viewModel::onDescriptionChanged,
+                        placeholder = { Text(stringResource(R.string.feedback_placeholder)) },
+                        supportingText = { Text(stringResource(R.string.required)) },
+                        minLines = 6,
+                        maxLines = 12,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isSubmitting) stringResource(R.string.submitting) else stringResource(R.string.submit_feedback),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold
+            }
+
+            item(key = "screenshots") {
+                Screenshots(
+                    screenshots = uiState.attachedScreenshots,
+                    onRemove = viewModel::removeScreenshot,
+                    onAdd = { picker.launch("image/*") },
+                    modifier = Modifier.readableWidth().animateEnter(3)
                 )
             }
         }
@@ -212,360 +176,171 @@ fun FeedbackBottomBar(
 }
 
 @Composable
-fun FeedbackHeader() {
-    val colorScheme = MaterialTheme.colorScheme
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        alpha = 0.4f
+private fun IntroCard(modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(
-                        color = colorScheme.onSurface.copy(alpha = 0.05f),
-                        shape = RoundedCornerShape(12.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ChatBubbleOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
+        Row(Modifier.fillMaxWidth().padding(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+            IconContainer(Icons.Outlined.ChatBubbleOutline, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Spacer(Modifier.width(Spacing.md))
             Column {
                 Text(
-                    text = stringResource(R.string.help_improve_ichatai),
+                    stringResource(R.string.help_improve_ichatai),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = stringResource(R.string.feedback_header_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurface.copy(alpha = 0.6f)
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CategorySection(
-    categories: List<String>,
-    selectedCategory: String,
-    onCategorySelected: (String) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.category_label),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = colorScheme.onSurface.copy(alpha = 0.5f),
-            letterSpacing = 1.sp
-        )
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 0.dp)
-        ) {
-            categories.forEach { category ->
-                item(key = category) {
-                    val isSelected = selectedCategory == category
-                    val icon = when (category) {
-                        "General Feedback" -> Icons.AutoMirrored.Outlined.Message
-                        "Bug / Crash Report" -> Icons.Outlined.BugReport
-                        "Feature Request" -> Icons.Outlined.AutoAwesome
-                        "AI Model Accuracy / Hallucination" -> Icons.Outlined.Psychology
-                        "UI / Design Suggestion" -> Icons.Outlined.Palette
-                        "Credit & Billing Inquiry" -> Icons.Outlined.AccountBalanceWallet
-                        else -> Icons.Outlined.Info
-                    }
-
-                        val translatedCategory = when (category) {
-                            "General Feedback" -> stringResource(R.string.feedback_general)
-                            "Bug / Crash Report" -> stringResource(R.string.feedback_bug)
-                            "Feature Request" -> stringResource(R.string.feedback_feature)
-                            "AI Model Accuracy / Hallucination" -> stringResource(R.string.feedback_accuracy)
-                            "UI / Design Suggestion" -> stringResource(R.string.feedback_ui)
-                            "Credit & Billing Inquiry" -> stringResource(R.string.feedback_billing)
-                            else -> category
-                        }
-
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onCategorySelected(category) },
-                            label = { Text(text = translatedCategory) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
-                            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            labelColor = colorScheme.onSurface.copy(alpha = 0.7f),
-                            iconColor = colorScheme.onSurface.copy(alpha = 0.7f)
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = colorScheme.onSurface.copy(alpha = 0.1f),
-                            selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                            borderWidth = 1.dp,
-                            selectedBorderWidth = 1.dp
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DescriptionSection(
-    description: String,
-    onDescriptionChanged: (String) -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.description_label),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface.copy(alpha = 0.5f),
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = stringResource(R.string.required),
-                style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurface.copy(alpha = 0.3f)
-            )
-        }
-
-        OutlinedTextField(
-            value = description,
-            onValueChange = onDescriptionChanged,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.feedback_placeholder),
+                    stringResource(R.string.feedback_header_desc),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurface.copy(alpha = 0.4f)
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                unfocusedContainerColor = colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                unfocusedBorderColor = colorScheme.onSurface.copy(alpha = 0.1f),
-                focusedBorderColor = colorScheme.primary.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(16.dp),
-            textStyle = MaterialTheme.typography.bodyMedium
-        )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryPicker(
+    categories: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier) {
+        SectionHeader(stringResource(R.string.category_label))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            categories.forEach { category ->
+                val ui = categoryUi(category)
+                FilterChip(
+                    selected = category == selected,
+                    onClick = { onSelect(category) },
+                    label = { Text(ui.label?.let { stringResource(it) } ?: category) },
+                    leadingIcon = { Icon(ui.icon, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                )
+            }
+        }
     }
 }
 
 @Composable
-fun ScreenshotSection(
+private fun Screenshots(
     screenshots: List<Uri>,
-    onRemoveScreenshot: (Uri) -> Unit,
-    onAddMoreClick: () -> Unit
+    onRemove: (Uri) -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionHeader(stringResource(R.string.screenshots_label), Modifier.weight(1f))
             Text(
-                text = stringResource(R.string.screenshots_label),
+                "${screenshots.size}/$MAX_SCREENSHOTS",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface.copy(alpha = 0.5f),
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = "${screenshots.size}/5",
-                style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurface.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-
-        if (screenshots.isNotEmpty()) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
+        if (screenshots.isEmpty()) {
+            Surface(
+                onClick = onAdd,
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().height(120.dp)
             ) {
-                screenshots.forEach { uri ->
-                    item {
-                        ScreenshotItem(
-                            uri = uri,
-                            onRemove = { onRemoveScreenshot(uri) }
-                        )
-                    }
-                }
-                if (screenshots.size < 5) {
-                    item {
-                        AddMoreScreenshotsButton(onClick = onAddMoreClick)
-                    }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    IconContainer(Icons.Outlined.AddPhotoAlternate)
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        stringResource(R.string.tap_to_attach),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         } else {
-            DashedAttachmentBox(onClick = onAddMoreClick)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                items(screenshots, key = { it.toString() }) { uri ->
+                    ScreenshotTile(uri, onRemove = { onRemove(uri) })
+                }
+                if (screenshots.size < MAX_SCREENSHOTS) {
+                    item(key = "add") {
+                        Surface(
+                            onClick = onAdd,
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(100.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Outlined.AddPhotoAlternate,
+                                    contentDescription = stringResource(R.string.add_more),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun ScreenshotItem(
-    uri: Uri,
-    onRemove: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
+private fun ScreenshotTile(uri: Uri, onRemove: () -> Unit) {
     Box(
-        modifier = Modifier
+        Modifier
             .size(100.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .border(
-                width = 1.dp,
-                color = colorScheme.onSurface.copy(alpha = 0.1f),
-                shape = RoundedCornerShape(12.dp)
-            )
+            .clip(MaterialTheme.shapes.medium)
     ) {
         AsyncImage(
             model = uri,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
-        IconButton(
+        // 48dp touch target, smaller visual button.
+        FilledTonalIconButton(
             onClick = onRemove,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(24.dp)
-                .padding(4.dp)
-                .background(
-                    color = Color.Black.copy(alpha = 0.5f),
-                    shape = CircleShape
-                )
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+            ),
+            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xxs).size(32.dp)
         ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.delete),
-                tint = Color.White,
-                modifier = Modifier.size(12.dp)
-            )
+            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(18.dp))
         }
     }
 }
 
 @Composable
-fun DashedAttachmentBox(onClick: () -> Unit) {
-    val colorScheme = MaterialTheme.colorScheme
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp)
-            .drawDashedBorder(
-                color = colorScheme.onSurface.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(16.dp)
-            )
-            .clip(RoundedCornerShape(16.dp))
-            .background(color = colorScheme.surfaceVariant.copy(alpha = 0.3f))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(
-                        color = colorScheme.onSurface.copy(alpha = 0.05f),
-                        shape = RoundedCornerShape(12.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AddAPhoto,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+private fun SubmitBar(isSubmitting: Boolean, enabled: Boolean, onSubmit: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
+        Button(
+            onClick = onSubmit,
+            enabled = enabled && !isSubmitting,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md)
+                .height(52.dp)
+        ) {
+            if (isSubmitting) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    color = LocalContentColor.current, // the button is disabled while sending
+                    modifier = Modifier.size(18.dp)
                 )
+            } else {
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.tap_to_attach),
-                style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.onSurface.copy(alpha = 0.6f)
-            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(stringResource(if (isSubmitting) R.string.submitting else R.string.submit_feedback))
         }
     }
-}
-
-@Composable
-fun AddMoreScreenshotsButton(onClick: () -> Unit) {
-    val colorScheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .size(100.dp)
-            .drawDashedBorder(
-                color = colorScheme.onSurface.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(12.dp)
-            )
-            .clip(RoundedCornerShape(12.dp))
-            .background(color = colorScheme.surfaceVariant.copy(alpha = 0.2f))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.AddAPhoto,
-            contentDescription = stringResource(R.string.add_more),
-            tint = colorScheme.onSurface.copy(alpha = 0.4f)
-        )
-    }
-}
-
-fun Modifier.drawDashedBorder(
-    color: Color,
-    shape: RoundedCornerShape,
-    strokeWidth: Float = 2f,
-    dashLength: Float = 10f,
-    gapLength: Float = 10f
-) = this.drawWithContent {
-    drawContent()
-    val pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashLength, gapLength), 0f)
-
-    // Approximate corner radius
-    val density = this
-    val cornerRadiusPx = shape.topStart.toPx(size, density)
-
-    drawRoundRect(
-        color = color,
-        style = Stroke(width = strokeWidth, pathEffect = pathEffect),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx)
-    )
 }

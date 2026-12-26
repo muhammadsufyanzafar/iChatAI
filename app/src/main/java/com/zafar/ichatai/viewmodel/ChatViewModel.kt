@@ -1,10 +1,12 @@
 package com.zafar.ichatai.viewmodel
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zafar.ichatai.R
 import com.zafar.ichatai.ai.ActiveGeneration
 import com.zafar.ichatai.ai.ChatEngine
 import com.zafar.ichatai.ai.ChatErrorCode
@@ -15,12 +17,20 @@ import com.zafar.ichatai.data.local.UserPreferences
 import com.zafar.ichatai.data.local.entity.ChatMessageEntity
 import com.zafar.ichatai.data.local.entity.ChatSessionEntity
 import com.zafar.ichatai.data.local.entity.MessageStatus
+import com.zafar.ichatai.data.repository.AttachmentStore
 import com.zafar.ichatai.data.repository.ChatRepository
 import com.zafar.ichatai.data.repository.PromptRepository
+import com.zafar.ichatai.network.AiException
 import com.zafar.ichatai.network.ApiRole
+import com.zafar.ichatai.network.ServerApi
+import com.zafar.ichatai.network.ServerReport
+import com.zafar.ichatai.network.serverReason
+import com.zafar.ichatai.ui.chat.ReportReason
 import com.zafar.ichatai.utils.NetworkObserver
 import com.zafar.ichatai.utils.VibrationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +93,7 @@ data class ChatUiState(
 sealed interface ChatEvent {
     data object Busy : ChatEvent
     data class Rejected(val code: ChatErrorCode) : ChatEvent
+    data class Notice(@StringRes val message: Int) : ChatEvent
     data class SwitchedModel(val modelName: String) : ChatEvent
 }
 
@@ -100,6 +111,8 @@ class ChatViewModel @Inject constructor(
     private val userPreferences: UserPreferences,
     private val networkObserver: NetworkObserver,
     private val vibrationHelper: VibrationHelper,
+    private val attachmentStore: AttachmentStore,
+    private val api: ServerApi,
     private val savedState: SavedStateHandle
 ) : ViewModel() {
 
@@ -110,8 +123,12 @@ class ChatViewModel @Inject constructor(
 
     val inputText: StateFlow<String> = savedState.getStateFlow(KEY_INPUT, "")
 
-    private val _selectedAttachments = MutableStateFlow<List<Uri>>(emptyList())
-    val selectedAttachments: StateFlow<List<Uri>> = _selectedAttachments.asStateFlow()
+    /** Copies owned by [attachmentStore]. Kept in the saved state: the camera app can push this one out of memory. */
+    val selectedAttachments: StateFlow<List<Uri>> = savedState.getStateFlow(KEY_ATTACHMENTS, ArrayList<Uri>())
+
+    /** A picked photo or file is still being copied; sending waits for it. */
+    private val _isAttaching = MutableStateFlow(false)
+    val isAttaching: StateFlow<Boolean> = _isAttaching.asStateFlow()
 
     private val _isOnline = MutableStateFlow(true)
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
@@ -142,10 +159,10 @@ class ChatViewModel @Inject constructor(
     ) { (sessionId, session, rows), active, models, limit, memoryOn ->
         val canLoadEarlier = rows.size > limit
         val visible = if (canLoadEarlier) rows.drop(rows.size - limit) else rows
-        val model = models.firstOrNull { it.id == (session?.modelId ?: userPreferences.getSelectedModelId()) }
-            ?: models.firstOrNull()
+        val model = modelCatalog.resolve(session?.modelId ?: userPreferences.getSelectedModelId())
         ChatUiState(
-            sessionId = sessionId,
+            // A deleted chat has no session: show the welcome screen again.
+            sessionId = session?.id,
             title = session?.title.orEmpty(),
             messages = visible.map { it.toUi(active) },
             isGenerating = active != null,
@@ -173,13 +190,35 @@ class ChatViewModel @Inject constructor(
 
     fun onInputChange(value: String) { savedState[KEY_INPUT] = value }
 
-    fun onImageSelected(uri: Uri?) {
-        if (uri != null && _selectedAttachments.value.size < MAX_ATTACHMENTS) {
-            _selectedAttachments.value = _selectedAttachments.value + uri
+    fun attach(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _isAttaching.value = true
+            try {
+                for (uri in uris) {
+                    val selected = selectedAttachments.value
+                    if (selected.size >= AttachmentStore.MAX_ATTACHMENTS) {
+                        _events.trySend(ChatEvent.Notice(R.string.max_attachments_reached))
+                        break
+                    }
+                    try {
+                        setAttachments(selected + attachmentStore.add(uri, selected))
+                    } catch (e: AiException) {
+                        _events.trySend(ChatEvent.Rejected(ChatErrorCode.from(e)))
+                    }
+                }
+            } finally {
+                _isAttaching.value = false
+            }
         }
     }
 
-    fun removeSelectedImage(uri: Uri) { _selectedAttachments.value = _selectedAttachments.value - uri }
+    fun removeAttachment(uri: Uri) {
+        setAttachments(selectedAttachments.value - uri)
+        viewModelScope.launch(Dispatchers.IO) { attachmentStore.delete(listOf(uri)) }
+    }
+
+    private fun setAttachments(uris: List<Uri>) { savedState[KEY_ATTACHMENTS] = ArrayList(uris) }
 
     fun updateLanguage(languageCode: String) { _currentLanguage.value = languageCode }
 
@@ -187,15 +226,15 @@ class ChatViewModel @Inject constructor(
 
     fun send() {
         val text = inputText.value
-        val attachments = _selectedAttachments.value
-        if (text.isBlank() && attachments.isEmpty()) return
+        val attachments = selectedAttachments.value
+        if (text.isBlank() && attachments.isEmpty() || isAttaching.value) return
         if (engine.isGenerating) {
             _events.trySend(ChatEvent.Busy)
             return
         }
         // Optimistically clear the composer; restored if the engine refuses.
         savedState[KEY_INPUT] = ""
-        _selectedAttachments.value = emptyList()
+        setAttachments(emptyList())
         vibrationHelper.vibrateClick()
         viewModelScope.launch {
             when (val result = engine.send(currentSessionId.value, text, attachments)) {
@@ -217,7 +256,7 @@ class ChatViewModel @Inject constructor(
 
     private fun restoreDraft(text: String, attachments: List<Uri>, event: ChatEvent) {
         if (inputText.value.isEmpty()) savedState[KEY_INPUT] = text
-        if (_selectedAttachments.value.isEmpty()) _selectedAttachments.value = attachments
+        if (selectedAttachments.value.isEmpty()) setAttachments(attachments)
         _events.trySend(event)
     }
 
@@ -247,7 +286,7 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Alternatives offered for a failed reply (only models not known to be paid). */
+    /** Alternatives offered for a failed reply (only models that cost no credits). */
     fun alternativeModels(): List<ModelConfig> =
         modelCatalog.freeAlternatives(uiState.value.model?.id.orEmpty())
 
@@ -256,7 +295,7 @@ class ChatViewModel @Inject constructor(
     fun createNewChat() {
         savedState[KEY_SESSION] = null
         messageLimit.value = PAGE_SIZE
-        _selectedAttachments.value = emptyList()
+        selectedAttachments.value.forEach(::removeAttachment)
     }
 
     fun loadChat(sessionId: Long) {
@@ -309,6 +348,22 @@ class ChatViewModel @Inject constructor(
 
     fun refreshGlobalMemorySetting() { globalMemory.value = userPreferences.memoryEnabled }
 
+    /** Sends one reply (nothing else of the chat) to the app's owner. */
+    fun report(messageId: Long, reason: ReportReason, details: String) {
+        viewModelScope.launch {
+            val message = try {
+                val reply = repository.getMessage(messageId) ?: return@launch
+                api.report(ServerReport(reason.title, reply.modelId.orEmpty(), reply.content.take(4_000), details))
+                R.string.report_sent
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.serverReason() == "too_many") R.string.report_too_many else R.string.server_unreachable
+            }
+            _events.trySend(ChatEvent.Notice(message))
+        }
+    }
+
     /** Conversation as Markdown, for sharing/export. */
     suspend fun exportCurrentAsMarkdown(): String? {
         val id = currentSessionId.value ?: return null
@@ -319,7 +374,7 @@ class ChatViewModel @Inject constructor(
             append("# ").append(session.title).append("\n\n")
             rows.forEach { m ->
                 append(if (m.role == ApiRole.USER) "**You:**\n\n" else "**iChatAI:**\n\n")
-                if (m.imageUris.isNotEmpty()) append("_[${m.imageUris.size} image(s)]_\n\n")
+                if (m.imageUris.isNotEmpty()) append("_[${m.imageUris.size} attachment(s)]_\n\n")
                 append(m.content.trim()).append("\n\n---\n\n")
             }
             append("_Exported from iChatAI_\n")
@@ -347,6 +402,6 @@ class ChatViewModel @Inject constructor(
         const val KEY_SESSION = "chat_session_id"
         const val KEY_INPUT = "chat_input"
         const val PAGE_SIZE = 60
-        const val MAX_ATTACHMENTS = 3
+        const val KEY_ATTACHMENTS = "chat_attachments"
     }
 }
